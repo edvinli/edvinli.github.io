@@ -96,8 +96,12 @@ const listState = (browser) => browser.evaluate(() => ({
 }));
 
 async function waitList(browser) {
-  await browser.waitFor(() => /voteringar?\s/.test(document.getElementById('rv-votes-count').textContent) &&
-    !/Läser in/.test(document.getElementById('rv-votes-count').textContent), 20000);
+  // Null-safe: polled possibly before the document has the element, where a
+  // throw would end the wait instead of retrying.
+  await browser.waitFor(() => {
+    const text = document.getElementById('rv-votes-count')?.textContent || '';
+    return /voteringar?\s/.test(text) && !/Läser in/.test(text);
+  }, 20000);
   await settle(200);
 }
 
