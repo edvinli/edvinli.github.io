@@ -482,7 +482,10 @@ async function broken(label, mutate, expectation, allowed) {
     await mutate(root);
     const { server, browser } = await open(DESKTOP, root);
     try {
-      await browser.waitFor(() => document.getElementById('rv-status').className.includes('error'), 15000);
+      // Polled from the moment of navigation: until the new document has its
+      // status element the answer is "not yet", not an exception -- a throw
+      // here ends the wait at once, which failed Full CI intermittently.
+      await browser.waitFor(() => Boolean(document.getElementById('rv-status')?.className.includes('error')), 15000);
       await settle(300);
       const state = await browser.evaluate(() => ({
         status: document.getElementById('rv-status').textContent,
