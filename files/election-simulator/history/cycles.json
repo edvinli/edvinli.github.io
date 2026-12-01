@@ -3,10 +3,61 @@
   "role": "forecast_history_archive",
   "cycles": [
     {
+      "election_date": "2010-09-19",
+      "path": "history/2010/coalition-timeseries.json",
+      "sha256": "f6dbff4c19938774a570e27c99c3594ce4151e9b973ce30608ae4ce64367c2ee",
+      "reconstructed_from_commit": "a65521f0a4f25f3db93afca4c56c664dcbf2e69a"
+    },
+    {
+      "election_date": "2014-09-14",
+      "path": "history/2014/coalition-timeseries.json",
+      "sha256": "023c12b486e42d11a23ab5a6a1443bece4d06a74e080d8440e099b08d2ef3f8c",
+      "reconstructed_from_commit": "a65521f0a4f25f3db93afca4c56c664dcbf2e69a"
+    },
+    {
+      "election_date": "2018-09-09",
+      "path": "history/2018/coalition-timeseries.json",
+      "sha256": "8f44c35df40c74a30a2d81502441234b4a4619569174478f51e7a6ba440aaf61",
+      "reconstructed_from_commit": "a65521f0a4f25f3db93afca4c56c664dcbf2e69a"
+    },
+    {
+      "election_date": "2022-09-11",
+      "path": "history/2022/coalition-timeseries.json",
+      "sha256": "2e0b99e1d82ecb8f2016e5298dcf27932d1a072f3dd09421ddea068cb558d5fd",
+      "reconstructed_from_commit": "a65521f0a4f25f3db93afca4c56c664dcbf2e69a"
+    },
+    {
       "election_date": "2026-09-13",
       "path": "history/2026/coalition-timeseries.json",
       "sha256": "02389a5df1ce21adc8ead55508907648fd4b017ca60deb0dfe43a922c3009918",
       "frozen_from_generation": "20260913T054241Z-496dd879"
+    }
+  ],
+  "results": [
+    {
+      "election_date": "2006-09-17",
+      "path": "results/2006.json",
+      "sha256": "06d5e48995a93f355aece0386222a798e501f34ee50d385d86699b81c63385e7"
+    },
+    {
+      "election_date": "2010-09-19",
+      "path": "results/2010.json",
+      "sha256": "6a24a0fcf0b1b85e9999be98c5b5164f5b0fd0c245476f6efb86bb0789367dcf"
+    },
+    {
+      "election_date": "2014-09-14",
+      "path": "results/2014.json",
+      "sha256": "155cd9d179d79cdeeffe2d6e2fd175a6c01e8b6828115f46cca297c149015e5b"
+    },
+    {
+      "election_date": "2018-09-09",
+      "path": "results/2018.json",
+      "sha256": "d268c5a96df8768c677a0eebfe79d4f52b271a3c17737788d0dfa713006beae1"
+    },
+    {
+      "election_date": "2022-09-11",
+      "path": "results/2022.json",
+      "sha256": "6b6e7c6d89dbb5d4a0aafad67c5f5173e4ae5b887d2d4c1ed07fc0e6f98ef6cf"
     }
   ]
 }

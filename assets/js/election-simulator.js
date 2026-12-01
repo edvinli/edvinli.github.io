@@ -1332,7 +1332,12 @@
     };
   }
 
-  function normalizeHistoryPayload(payload) {
+  // `options.archive` marks a frozen earlier cycle. Such a cycle may be
+  // reconstructed end to end -- no forecast was published for the elections
+  // before 2026 -- so it carries no certified point, and requiring one would
+  // drop it from a chart whose live cycle has the party view.
+  function normalizeHistoryPayload(payload, options) {
+    var isArchive = Boolean(options && options.archive === true);
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
     var electionDate = historyDate(payload.election_date || payload.electionDate);
     if (!electionDate) return null;
@@ -1425,7 +1430,7 @@
     var partyCoverageComplete = points.length > 0 &&
       pointsWithParties.length === points.length;
     var partyModeAvailable = Boolean(partyDefinitions) && partyCoverageComplete &&
-      certifiedPoints.length > 0;
+      (certifiedPoints.length > 0 || isArchive);
 
     return {
       partyView: partyModeAvailable ? partyView : null,
@@ -1460,6 +1465,8 @@
   var HISTORY_ARCHIVE_INDEX = "history/cycles.json";
   var HISTORY_ARCHIVE_SCHEMA = "1.0";
   var HISTORY_ARCHIVE_ROLE = "forecast_history_archive";
+  var HISTORY_MONTH_NAMES = ["januari", "februari", "mars", "april", "maj", "juni",
+    "juli", "augusti", "september", "oktober", "november", "december"];
 
   function loadHistoryArchive(livePayload) {
     var liveDate = livePayload && historyDate(livePayload.election_date);
@@ -1467,6 +1474,13 @@
     return getJson(HISTORY_ARCHIVE_INDEX).then(function (index) {
       if (!index || index.schema_version !== HISTORY_ARCHIVE_SCHEMA ||
         index.role !== HISTORY_ARCHIVE_ROLE || !Array.isArray(index.cycles)) return [];
+      // A live history for an election the index has already archived is a
+      // decided election shown as it was deployed, before the history moved
+      // on to the next one. It is drawn alone, exactly as it was then; the
+      // archives join only a history for an election still ahead of them.
+      if (index.cycles.some(function (cycle) {
+        return cycle && cycle.election_date === liveDate.iso;
+      })) return [];
       var wanted = index.cycles.filter(function (cycle) {
         var date = cycle && historyDate(cycle.election_date);
         return date && date.time < liveDate.time && typeof cycle.path === "string" &&
@@ -1487,10 +1501,40 @@
     }).catch(function () { return []; });
   }
 
+  // The certified results of the elections the archived cycles lead up to
+  // (and the one the first of them starts from), listed in the same index
+  // with their SHA-256. They are drawn as diamonds on their election days;
+  // the page's own decided result (results/2026.json) keeps every other role.
+  // A file that does not verify or validate is left out.
+  function loadArchivedResults() {
+    return getJson(HISTORY_ARCHIVE_INDEX).then(function (index) {
+      if (!index || index.schema_version !== HISTORY_ARCHIVE_SCHEMA ||
+        index.role !== HISTORY_ARCHIVE_ROLE || !Array.isArray(index.results)) return [];
+      var wanted = index.results.filter(function (entry) {
+        return entry && historyDate(entry.election_date) && typeof entry.path === "string" &&
+          /^results\/[0-9]{4}\.json$/.test(entry.path) &&
+          typeof entry.sha256 === "string" && /^[0-9a-f]{64}$/.test(entry.sha256);
+      });
+      return Promise.all(wanted.map(function (entry) {
+        return getText(entry.path).then(function (text) {
+          return sha256Hex(text).then(function (digest) {
+            if (digest !== entry.sha256) return null;
+            var result = normalizeElectionResult(JSON.parse(text));
+            return result && result.electionDate === entry.election_date ? result : null;
+          });
+        }).catch(function () { return null; });
+      })).then(function (results) {
+        return results.filter(Boolean);
+      });
+    }).catch(function () { return []; });
+  }
+
   function joinHistoryCycles(live, archivedPayloads) {
     var livePoints = live.points.slice();
     var firstLiveTime = livePoints.length ? livePoints[0].time : Infinity;
-    var archives = (archivedPayloads || []).map(normalizeHistoryPayload).filter(function (archive) {
+    var archives = (archivedPayloads || []).map(function (archived) {
+      return normalizeHistoryPayload(archived, { archive: true });
+    }).filter(function (archive) {
       if (!archive || archive.electionDate >= live.electionDate) return false;
       if (archive.points[archive.points.length - 1].time >= firstLiveTime) return false;
       // Party mode must cover every point on the axis, so an archive without
@@ -1987,7 +2031,7 @@
     };
   }
 
-  function renderForecastHistory(payload, electionResult, archivedPayloads) {
+  function renderForecastHistory(payload, electionResult, archivedPayloads, archivedResults) {
     var section = byId("election-timeseries");
     var svg = byId("election-timeseries-svg");
     var chartFrame = byId("election-timeseries-frame");
@@ -1998,6 +2042,24 @@
     var cycles = history.cycles || [];
     // The election before the live one, when its history is on the axis.
     var priorElection = cycles.length > 1 ? historyDate(cycles[cycles.length - 2].electionDate) : null;
+    // Every certified result the chart can draw, one per election: the
+    // decided result the page carries and those listed with the archived
+    // cycles. Each is drawn only while its day is inside the window.
+    var chartResults = [];
+    var resultSeen = {};
+    [electionResult].concat(archivedResults || []).forEach(function (result) {
+      if (!result || resultSeen[result.electionDate]) return;
+      resultSeen[result.electionDate] = true;
+      chartResults.push(result);
+    });
+    chartResults.sort(function (left, right) { return left.electionTime - right.electionTime; });
+    // With earlier elections on the axis, the result the first of them
+    // starts from opens the chart: the first forecasts of the earliest cycle
+    // are read against it.
+    var openingResult = cycles.length > 1 ? chartResults.filter(function (result) {
+      return result.nextElectionDate === cycles[0].electionDate &&
+        result.electionTime < history.points[0].time;
+    })[0] || null : null;
     var liveStatus = byId("election-timeseries-status");
     var readout = byId("election-timeseries-readout");
     var modeVote = byId("election-timeseries-vote");
@@ -2041,7 +2103,7 @@
     // and the y-axis follows what is shown.
     var showUncertainty = false;
     var uncertaintyButton = byId("election-timeseries-uncertainty");
-    // The chart always opens on the whole history ("Sedan 2022"); the shorter
+    // The chart always opens on the whole history ("Sedan <first year>"); the shorter
     // windows are one click away.
     var selectedRange = "full";
     var selected = {};
@@ -2085,10 +2147,31 @@
     if (priorElection) {
       var priorDay = swedishDate(priorElection.iso) || priorElection.iso;
       var liveYear = history.electionDate.slice(0, 4);
-      setText("election-timeseries-intro", "Till v\u00e4nster prognoserna inf\u00f6r valet den " + priorDay +
-        ", till h\u00f6ger inf\u00f6r valet " + liveYear +
-        (electionResult && electionResult.electionDate === priorElection.iso ? ". Romberna p\u00e5 valdagen visar valresultatet" : "") +
-        ". Historiken \u00e4r rekonstruerad i efterhand; den sista punkten \u00e4r den aktuella publicerade prognosen.");
+      if (cycles.length > 2) {
+        // Several earlier elections: name them, say where the diamonds are,
+        // and say why the first line starts later than the election before it.
+        var archivedYears = cycles.slice(0, -1).map(function (cycle) { return cycle.electionDate.slice(0, 4); });
+        var yearList = archivedYears.slice(0, -1).join(", ") + " och " + archivedYears[archivedYears.length - 1];
+        var resultYears = chartResults.filter(function (result) {
+          return result.electionTime <= latestPoint.time;
+        });
+        var firstStart = historyDate(cycles[0].start);
+        var lateStart = openingResult && firstStart && firstStart.time - openingResult.electionTime > 60 * 86400000;
+        setText("election-timeseries-intro", "Till v\u00e4nster prognoserna inf\u00f6r valen " + yearList +
+          ", till h\u00f6ger inf\u00f6r valet " + liveYear +
+          (resultYears.length > 1 ? ". Romberna p\u00e5 valdagarna visar valresultaten" : "") +
+          ". Historiken \u00e4r rekonstruerad i efterhand med dagens modell" +
+          (lateStart ? "; inf\u00f6r valet " + archivedYears[0] + " b\u00f6rjar den i " +
+            HISTORY_MONTH_NAMES[Number(cycles[0].start.slice(5, 7)) - 1] + " " + cycles[0].start.slice(0, 4) +
+            ", n\u00e4r det f\u00f6rst fanns tillr\u00e4ckligt m\u00e5nga opinionsm\u00e4tningar efter valet " +
+            openingResult.year : "") +
+          ". Den sista punkten \u00e4r den aktuella publicerade prognosen.");
+      } else {
+        setText("election-timeseries-intro", "Till v\u00e4nster prognoserna inf\u00f6r valet den " + priorDay +
+          ", till h\u00f6ger inf\u00f6r valet " + liveYear +
+          (electionResult && electionResult.electionDate === priorElection.iso ? ". Romberna p\u00e5 valdagen visar valresultatet" : "") +
+          ". Historiken \u00e4r rekonstruerad i efterhand; den sista punkten \u00e4r den aktuella publicerade prognosen.");
+      }
       var capStart = historyDateOffset(history.electionDate, -HISTORY_DYNAMICS_CAP);
       setText("election-timeseries-dynamics-note", "Mer \u00e4n " + HISTORY_DYNAMICS_CAP +
         " dagar f\u00f6re ett val" + (capStart ? " \u2013 inf\u00f6r valet " + liveYear + " f\u00f6re " +
@@ -2116,6 +2199,7 @@
       if (selectedMetric === "vote" && history.polls && history.polls.length) {
         history.polls.forEach(function (item) { fullTimes.push(item.time); });
       }
+      if (openingResult) fullTimes.push(openingResult.electionTime);
       var fullMinTime = Math.min.apply(Math, fullTimes);
       // The right edge is the latest published forecast, full stop -- not the
       // latest observation of any kind. A poll that lands after the most
@@ -2556,18 +2640,26 @@
       var xScale = function (time) {
         return plot.left + (time - activeDomain.minTime) / span * plot.width;
       };
-      // The certified result is drawn at its own date, and only when that date
-      // is inside the window on screen: never to the right of the latest
+      // Each certified result is drawn at its own date, and only when that
+      // date is inside the window on screen: never to the right of the latest
       // published point.
-      var resultInView = Boolean(electionResult &&
-        electionResult.electionTime >= activeDomain.minTime &&
-        electionResult.electionTime <= activeDomain.maxTime);
-      var resultMarks = resultInView ? definitions.map(function (definition) {
-        var mark = electionResultValue(electionResult, definition, selectedMetric);
-        return mark ? { definition: definition, value: mark.value, seats: mark.seats } : null;
-      }).filter(Boolean) : [];
+      var resultGroups = chartResults.filter(function (result) {
+        return result.electionTime >= activeDomain.minTime && result.electionTime <= activeDomain.maxTime;
+      }).map(function (result) {
+        return {
+          result: result,
+          marks: definitions.map(function (definition) {
+            var mark = electionResultValue(result, definition, selectedMetric);
+            return mark ? { definition: definition, value: mark.value, seats: mark.seats } : null;
+          }).filter(Boolean)
+        };
+      }).filter(function (group) { return group.marks.length > 0; });
+      var resultMarkValues = [];
+      resultGroups.forEach(function (group) {
+        group.marks.forEach(function (mark) { resultMarkValues.push(mark.value); });
+      });
       var yDomain = historyValueDomain(history, selectedMetric, definitions, activeDomain,
-        resultMarks.map(function (mark) { return mark.value; }), showUncertainty);
+        resultMarkValues, showUncertainty);
       var minValue = yDomain.min;
       var maxValue = yDomain.max;
       var yScale = function (value) {
@@ -2968,45 +3060,59 @@
       if (thresholdLabel) svg.appendChild(thresholdLabel);
 
       var resultKey = byId("election-timeseries-key-result");
-      if (resultKey) resultKey.hidden = !resultMarks.length;
-      svg.setAttribute("data-election-result", resultMarks.length ? electionResult.electionDate : "");
-      if (resultMarks.length) {
-        var resultX = xScale(electionResult.electionTime);
-        var resultDay = swedishDate(electionResult.electionDate) || electionResult.electionDate;
-        setText("election-timeseries-key-result-label", "Valresultat " + resultDay);
-        var resultLayer = svgNode("g", {
-          class: "election-timeseries__results", "data-election-result-layer": "true",
-          "aria-label": "Valresultatet " + resultDay
-        });
-        resultLayer.appendChild(svgNode("line", {
-          x1: resultX, y1: plot.top, x2: resultX, y2: plot.bottom,
-          class: "election-timeseries__election-line", "data-election-line": electionResult.electionDate,
-          "aria-hidden": "true"
-        }));
-        var labelLeft = resultX - plot.left > 140;
-        resultLayer.appendChild(svgNode("text", {
-          x: resultX + (labelLeft ? -6 : 6), y: plot.top + 12, "text-anchor": labelLeft ? "end" : "start",
-          class: "election-timeseries__election-label", "aria-hidden": "true"
-        }, "Valet " + resultDay));
+      if (resultKey) resultKey.hidden = !resultGroups.length;
+      // The latest result on screen, as a single election chart always had,
+      // and beside it every result on screen.
+      var latestResultGroup = resultGroups.length ? resultGroups[resultGroups.length - 1] : null;
+      svg.setAttribute("data-election-result", latestResultGroup ? latestResultGroup.result.electionDate : "");
+      svg.setAttribute("data-election-results", resultGroups.map(function (group) {
+        return group.result.electionDate;
+      }).join(" "));
+      if (resultGroups.length) {
+        // With several elections on screen each is labelled by its year; the
+        // full date is in every diamond's own label.
+        var severalResults = resultGroups.length > 1;
+        setText("election-timeseries-key-result-label", severalResults ? "Valresultat"
+          : "Valresultat " + (swedishDate(latestResultGroup.result.electionDate) || latestResultGroup.result.electionDate));
         var diamond = compactChart ? 7.5 : 6.5;
-        resultMarks.forEach(function (mark) {
-          var y = yScale(mark.value);
-          var text = mark.definition.label + ", valresultat " + resultDay + ": " +
-            (selectedMetric === "seats"
-              ? mark.seats + " mandat (" + percent(mark.value, 1) + " av mandaten)"
-              : percent(mark.value, 1) + (mark.definition.kind === "party" ? "" : " av de \u00e5tta riksdagspartiernas r\u00f6ster"));
-          var node = svgNode("path", {
-            class: "election-timeseries__result",
-            d: "M" + resultX + "," + (y - diamond) + "L" + (resultX + diamond) + "," + y +
-              "L" + resultX + "," + (y + diamond) + "L" + (resultX - diamond) + "," + y + "Z",
-            fill: mark.definition.color, "data-result-series": mark.definition.id,
-            "data-result-value": mark.value.toFixed(4), "data-result-seats": String(mark.seats),
-            "data-metric": selectedMetric, role: "img", "aria-label": text
+        resultGroups.forEach(function (group) {
+          var result = group.result;
+          var resultX = xScale(result.electionTime);
+          var resultDay = swedishDate(result.electionDate) || result.electionDate;
+          var resultLayer = svgNode("g", {
+            class: "election-timeseries__results", "data-election-result-layer": "true",
+            "data-election-date": result.electionDate,
+            "aria-label": "Valresultatet " + resultDay
           });
-          node.appendChild(svgNode("title", {}, text));
-          resultLayer.appendChild(node);
+          resultLayer.appendChild(svgNode("line", {
+            x1: resultX, y1: plot.top, x2: resultX, y2: plot.bottom,
+            class: "election-timeseries__election-line", "data-election-line": result.electionDate,
+            "aria-hidden": "true"
+          }));
+          var labelLeft = resultX - plot.left > 140;
+          resultLayer.appendChild(svgNode("text", {
+            x: resultX + (labelLeft ? -6 : 6), y: plot.top + 12, "text-anchor": labelLeft ? "end" : "start",
+            class: "election-timeseries__election-label", "aria-hidden": "true"
+          }, "Valet " + (severalResults ? result.year : resultDay)));
+          group.marks.forEach(function (mark) {
+            var y = yScale(mark.value);
+            var text = mark.definition.label + ", valresultat " + resultDay + ": " +
+              (selectedMetric === "seats"
+                ? mark.seats + " mandat (" + percent(mark.value, 1) + " av mandaten)"
+                : percent(mark.value, 1) + (mark.definition.kind === "party" ? "" : " av de \u00e5tta riksdagspartiernas r\u00f6ster"));
+            var node = svgNode("path", {
+              class: "election-timeseries__result",
+              d: "M" + resultX + "," + (y - diamond) + "L" + (resultX + diamond) + "," + y +
+                "L" + resultX + "," + (y + diamond) + "L" + (resultX - diamond) + "," + y + "Z",
+              fill: mark.definition.color, "data-result-series": mark.definition.id,
+              "data-result-value": mark.value.toFixed(4), "data-result-seats": String(mark.seats),
+              "data-metric": selectedMetric, role: "img", "aria-label": text
+            });
+            node.appendChild(svgNode("title", {}, text));
+            resultLayer.appendChild(node);
+          });
+          svg.appendChild(resultLayer);
         });
-        svg.appendChild(resultLayer);
       }
 
       var selectionLayer = svgNode("g", {
@@ -3348,6 +3454,15 @@
       selectedRange = "short";
       renderChart();
     });
+    if (rangeFull) {
+      // The page ships "Sedan 2022"; with earlier elections on the axis the
+      // whole history starts where its first poll, point or result does.
+      var fullStartTimes = history.points.map(function (point) { return point.time; })
+        .concat((history.polls || []).map(function (poll) { return poll.time; }));
+      if (openingResult) fullStartTimes.push(openingResult.electionTime);
+      var fullStart = Math.min.apply(Math, fullStartTimes);
+      if (Number.isFinite(fullStart)) rangeFull.textContent = "Sedan " + new Date(fullStart).getUTCFullYear();
+    }
     if (rangeCycle) {
       rangeCycle.textContent = "Sedan valet " + priorElection.iso.slice(0, 4);
       rangeCycle.addEventListener("click", function () {
@@ -7218,8 +7333,8 @@
       // Provenance first, and independently: the polling date is read from the
       // raw artifact whether or not the chart can be drawn from it.
       readHistoryPollingInput(history);
-      return Promise.all([electionResultPromise, loadHistoryArchive(history)]).then(function (loaded) {
-        if (!renderForecastHistory(history, loaded[0], loaded[1])) {
+      return Promise.all([electionResultPromise, loadHistoryArchive(history), loadArchivedResults()]).then(function (loaded) {
+        if (!renderForecastHistory(history, loaded[0], loaded[1], loaded[2])) {
           var invalidSection = byId("election-timeseries");
           if (invalidSection) invalidSection.setAttribute("data-history-state", "invalid");
         }

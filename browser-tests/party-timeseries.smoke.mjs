@@ -952,9 +952,13 @@ async function runViewport(viewport, site) {
     check('the threshold line sits inside the plot',
       near.thresholdLine.length === 1 && 4 >= near.yMin && 4 <= near.yMax,
       { min: near.yMin, max: near.yMax });
+    // Zero is a fair floor only when what is drawn goes there: the full
+    // range includes every archived election, and a party that has polled
+    // under the threshold has ribbons reaching towards zero.
+    const lowestPoll = Math.min(...near.polls.filter((poll) => poll.definition === small).map((poll) => poll.value));
     check('the threshold-near domain is not stretched down to zero',
-      near.yMin > 0 || near.yMax - near.yMin <= 8,
-      { min: near.yMin, max: near.yMax });
+      near.yMin > 0 || near.yMax - near.yMin <= 8 || lowestPoll < 4,
+      { min: near.yMin, max: near.yMax, lowestPoll });
 
     check('isolating a large party responds', await showOnlyParty(browser, big));
     await settle(280);

@@ -84,7 +84,10 @@ const RULES = [
   // checked against exactly that selection).
   { prefix: 'files/election-simulator/history/cycles.json', suites: [
     ...byArea('forecast'), ...byArea('cycles')] },
-  { prefix: 'files/election-simulator/history/2026/', suites: [
+  // Every frozen cycle directory (history/2010/ to history/2026/). The prefix
+  // stops at the century so it never matches the live history file beside
+  // them, which a forecast publication rewrites.
+  { prefix: 'files/election-simulator/history/20', suites: [
     ...byArea('forecast'), ...byArea('cycles')] },
 
   // The constituency outlines. Only the map reads them, and the map suite pins
@@ -98,10 +101,11 @@ const RULES = [
   // these, so the simulator's publication gate is unchanged.
   { prefix: 'files/riksdag/', suites: byArea('riksdag') },
   { prefix: 'assets/js/riksdag-votes.js', suites: [...byArea('riksdag'), 'election-result.smoke.mjs'] },
-  // The members and seating files are what the overlay colours.
+  // The members and seating files are what the overlay colours. The earlier
+  // elections' results are drawn on the joined history chart.
   { prefix: 'files/election-simulator/results/', suites: [
     ...byArea('builder'), ...byArea('forecast'), ...byArea('provenance'),
-    ...byArea('summary'), 'riksdag-chamber.smoke.mjs'] },
+    ...byArea('summary'), ...byArea('cycles'), 'riksdag-chamber.smoke.mjs'] },
 
   { prefix: 'files/election-simulator/', suites: [
     ...byArea('builder'), ...byArea('forecast'), ...byArea('provenance'),
@@ -266,6 +270,13 @@ function selfTest() {
     !publication.includes('forecast-cycles.smoke.mjs'), publication);
   check('the frozen 2026 history selects forecast-cycles',
     selectSuites(['files/election-simulator/history/2026/coalition-timeseries.json']).suites
+      .includes('forecast-cycles.smoke.mjs'));
+  check('every frozen earlier history selects forecast-cycles',
+    ['2010', '2014', '2018', '2022'].every((year) => selectSuites([
+      `files/election-simulator/history/${year}/coalition-timeseries.json`]).suites
+      .includes('forecast-cycles.smoke.mjs')));
+  check('an earlier election\'s result selects forecast-cycles',
+    selectSuites(['files/election-simulator/results/2006.json']).suites
       .includes('forecast-cycles.smoke.mjs'));
 
   check('the constituency outlines select the map suite',
