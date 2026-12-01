@@ -820,7 +820,21 @@ async function runViewport(viewport, site) {
       values.push(poll.parties);
       publishedPolls.set(poll.publication_date, values);
     });
-    const drawnPolls = state.polls.filter((poll) => poll.definition === big);
+    // Past the mark budget -- every cycle since 2006, eight parties -- each
+    // party's dots are a few merged paths with no per-poll attributes. Both
+    // kinds of mark are drawn from the same poll values, so the values are
+    // checked over one election cycle, where every poll is its own dot.
+    const pollMarks = () => browser.evaluate(() =>
+      document.getElementById('election-timeseries-svg').getAttribute('data-poll-marks'));
+    const merged = (await pollMarks()) === 'merged';
+    let pollState = state;
+    if (merged) {
+      check('the cycle range responds', await clickId(browser, 'election-timeseries-range-cycle'));
+      await settle(260);
+      pollState = await readState(browser);
+      equal('one election cycle draws every poll as its own dot', await pollMarks(), 'every');
+    }
+    const drawnPolls = pollState.polls.filter((poll) => poll.definition === big);
     const mismatched = drawnPolls.filter((poll) => {
       const published = publishedPolls.get(poll.date) || [];
       return !published.some((parties) =>
@@ -838,9 +852,16 @@ async function runViewport(viewport, site) {
         return Math.abs(100 * published[big] / eight - poll.value) > 0.2;
       }), 'a renormalized denominator must not be indistinguishable');
     check('every drawn party poll is inside the visible domain',
-      drawnPolls.every((poll) => poll.value >= state.yMin - 1e-9 && poll.value <= state.yMax + 1e-9),
-      { min: state.yMin, max: state.yMax,
-        outside: drawnPolls.filter((poll) => poll.value < state.yMin || poll.value > state.yMax) });
+      drawnPolls.every((poll) => poll.value >= pollState.yMin - 1e-9 && poll.value <= pollState.yMax + 1e-9),
+      { min: pollState.yMin, max: pollState.yMax,
+        outside: drawnPolls.filter((poll) => poll.value < pollState.yMin || poll.value > pollState.yMax) });
+    check('every forecast point of the cycle is inside the visible domain',
+      pollState.forecastPoints.every((point) => point.p50 >= pollState.yMin - 1e-9 && point.p50 <= pollState.yMax + 1e-9),
+      { min: pollState.yMin, max: pollState.yMax });
+    if (merged) {
+      check('the full range responds again', await clickId(browser, 'election-timeseries-range-full'));
+      await settle(260);
+    }
 
     // ---- the last drawn point is the certified party forecast ------------
     // The chart's closing claim: its rightmost mark is today's published
