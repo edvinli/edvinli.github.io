@@ -498,6 +498,62 @@ canvas {
   }
 }
 
+/* range-menu:start -- the long ranges as one button and a menu of periods:
+   the whole history, the live cycle and each earlier election's cycle.
+   The pill clips its contents, so the menu hangs off a wrapper instead. */
+.election-timeseries__range-picker {
+  display: inline-flex;
+  flex: none;
+  max-width: 100%;
+  position: relative;
+}
+
+.election-timeseries__range-trigger.is-active {
+  background: var(--el-ink);
+  color: var(--el-panel);
+}
+
+.election-timeseries__range-trigger.is-active:hover {
+  background: var(--el-ink-soft);
+}
+
+.election-timeseries__range-caret {
+  display: inline-block;
+  font-size: 0.85em;
+  margin-left: 0.35em;
+}
+
+.election-timeseries__range-trigger[aria-expanded="true"] .election-timeseries__range-caret {
+  transform: rotate(180deg);
+}
+
+.election-timeseries__range-menu {
+  background: var(--el-panel);
+  border: 1px solid var(--el-rule);
+  border-radius: 0.65rem;
+  box-shadow: 0 0.5rem 1.4rem rgba(0, 0, 0, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  left: 0;
+  max-width: calc(100vw - 2rem);
+  min-width: 11rem;
+  padding: 0.3rem;
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  z-index: 30;
+}
+
+.election-timeseries__range-menu[hidden] {
+  display: none;
+}
+
+.election-timeseries__range-menu .election-timeseries__control {
+  border-radius: 0.4rem;
+  text-align: left;
+}
+/* range-menu:end */
+
 // A single on/off toggle: its pressed state is shown by the shared control
 // style, with a mark so the state is not carried by colour alone.
 .election-timeseries__uncertainty-button::before {

@@ -2073,19 +2073,63 @@
     var modeSeats = byId("election-timeseries-seats");
     var rangeFull = byId("election-timeseries-range-full");
     var rangeShort = byId("election-timeseries-range-short");
-    // "Sedan valet <år>" exists only when an earlier election is on the axis,
-    // so a single-election chart keeps exactly the two range controls it had.
+    // With earlier elections on the axis, the long ranges are one control: a
+    // button naming the period on screen, opening a menu of the whole
+    // history, the live cycle ("Sedan valet <år>") and every earlier
+    // election's own cycle. A single-election chart keeps exactly the two
+    // range controls it had.
     var rangeCycle = null;
-    if (priorElection && rangeFull && rangeShort && rangeShort.parentNode) {
-      rangeCycle = byId("election-timeseries-range-cycle") || document.createElement("button");
-      rangeCycle.type = "button";
-      rangeCycle.id = "election-timeseries-range-cycle";
-      rangeCycle.className = rangeShort.className;
-      rangeCycle.setAttribute("data-range", "cycle");
-      rangeCycle.setAttribute("aria-pressed", "false");
-      rangeCycle.setAttribute("aria-controls", "election-timeseries-svg");
-      rangeShort.parentNode.insertBefore(rangeCycle, rangeShort);
+    var rangeTrigger = null;
+    var rangeMenu = null;
+    var rangeElections = [];
+    var rangeGroup = rangeShort && rangeShort.parentNode;
+    if (priorElection && rangeFull && rangeGroup && rangeGroup.parentNode) {
+      var rangeButton = function (id, range, label) {
+        var button = byId(id) || document.createElement("button");
+        button.type = "button";
+        button.id = id;
+        button.className = rangeShort.className;
+        button.setAttribute("data-range", range);
+        button.setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-controls", "election-timeseries-svg");
+        if (label) button.textContent = label;
+        return button;
+      };
+      var picker = document.createElement("div");
+      picker.className = "election-timeseries__range-picker";
+      rangeGroup.parentNode.insertBefore(picker, rangeGroup);
+      picker.appendChild(rangeGroup);
+      rangeTrigger = rangeButton("election-timeseries-range-menu-button", "menu", null);
+      rangeTrigger.className += " election-timeseries__range-trigger";
+      rangeTrigger.removeAttribute("aria-pressed");
+      rangeTrigger.setAttribute("aria-haspopup", "true");
+      rangeTrigger.setAttribute("aria-expanded", "false");
+      rangeTrigger.setAttribute("aria-controls", "election-timeseries-range-menu");
+      rangeGroup.insertBefore(rangeTrigger, rangeGroup.firstChild);
+      rangeMenu = document.createElement("div");
+      rangeMenu.id = "election-timeseries-range-menu";
+      rangeMenu.className = "election-timeseries__range-menu";
+      rangeMenu.setAttribute("role", "group");
+      rangeMenu.setAttribute("aria-label", "Välj period");
+      rangeMenu.hidden = true;
+      picker.appendChild(rangeMenu);
+      rangeMenu.appendChild(rangeFull);
+      rangeCycle = rangeButton("election-timeseries-range-cycle", "cycle", null);
+      rangeMenu.appendChild(rangeCycle);
+      // Earlier elections newest first, each from the election before it to
+      // its own election day.
+      cycles.slice(0, -1).forEach(function (cycle, index) {
+        var day = historyDate(cycle.electionDate);
+        if (!day) return;
+        var button = rangeButton("election-timeseries-range-election-" + day.iso.slice(0, 4), "election",
+          "Inför valet " + day.iso.slice(0, 4));
+        button.setAttribute("data-election-date", day.iso);
+        rangeElections.unshift({ index: index, day: day, button: button });
+      });
+      rangeElections.forEach(function (entry) { rangeMenu.appendChild(entry.button); });
     }
+    // The earlier election whose cycle is on screen, when the range is one.
+    var selectedElection = null;
     var coalitionHost = byId("election-timeseries-coalitions");
     var partyHost = byId("election-timeseries-parties");
     // Deliberately not inside `partyHost`. That group is labelled "V\u00e4lj
@@ -2222,6 +2266,15 @@
         minTime = priorElection.time;
       }
       var maxTime = useShortRange ? shortRangeEnd.time : fullMaxTime;
+      if (selectedRange === "election" && selectedElection) {
+        // An earlier election's cycle: from the election before it -- the
+        // first cycle has none on the axis and keeps the history's own start
+        // -- to its own election day, where its result is drawn.
+        var previousCycle = cycles[selectedElection.index - 1];
+        var previousDay = previousCycle ? historyDate(previousCycle.electionDate) : null;
+        minTime = previousDay ? previousDay.time : fullMinTime;
+        maxTime = selectedElection.day.time;
+      }
       if (!Number.isFinite(minTime) || !Number.isFinite(maxTime)) return null;
       if (maxTime <= minTime) maxTime = minTime + 86400000;
       return {
@@ -2260,6 +2313,26 @@
       if (rangeFull) rangeFull.setAttribute("aria-pressed", selectedRange === "full" ? "true" : "false");
       if (rangeShort) rangeShort.setAttribute("aria-pressed", selectedRange === "short" ? "true" : "false");
       if (rangeCycle) rangeCycle.setAttribute("aria-pressed", selectedRange === "cycle" ? "true" : "false");
+      rangeElections.forEach(function (entry) {
+        entry.button.setAttribute("aria-pressed",
+          selectedRange === "election" && selectedElection === entry ? "true" : "false");
+      });
+      if (rangeTrigger) {
+        // The button names the long period on screen, or the whole history
+        // while the 30-day window is.
+        var current = selectedRange === "cycle" ? rangeCycle
+          : (selectedRange === "election" && selectedElection ? selectedElection.button : rangeFull);
+        rangeTrigger.textContent = "";
+        rangeTrigger.appendChild(document.createTextNode(current.textContent));
+        var caret = document.createElement("span");
+        caret.className = "election-timeseries__range-caret";
+        caret.setAttribute("aria-hidden", "true");
+        caret.textContent = "▾";
+        rangeTrigger.appendChild(caret);
+        rangeTrigger.classList.toggle("is-active", selectedRange !== "short");
+        rangeTrigger.setAttribute("data-selected-range", selectedRange);
+        rangeTrigger.setAttribute("aria-label", current.textContent + ", v\u00e4lj period");
+      }
     }
 
     function setModeButtons() {
@@ -3131,6 +3204,23 @@
         setText("election-timeseries-key-result-label", severalResults ? "Valresultat"
           : "Valresultat " + (swedishDate(latestResultGroup.result.electionDate) || latestResultGroup.result.electionDate));
         var diamond = compactChart ? 7.5 : 6.5;
+        // Election labels sit beside their lines, and on a narrow chart two
+        // neighbouring ones can run into each other. Working back from the
+        // latest, a label that would overlap the one after it is left off;
+        // its line, diamonds and the year on the axis remain.
+        var electionLabelChar = 12 * 0.62;
+        var nextLabelLeft = Infinity;
+        var electionLabelShown = {};
+        resultGroups.slice().reverse().forEach(function (group) {
+          var result = group.result;
+          var x = xScale(result.electionTime);
+          var text = "Valet " + (severalResults ? result.year : (swedishDate(result.electionDate) || result.electionDate));
+          var labelWidth = text.length * electionLabelChar;
+          var left = x - plot.left > 140 ? x - 6 - labelWidth : x + 6;
+          var right = left + labelWidth;
+          electionLabelShown[result.electionDate] = nextLabelLeft - right >= 8;
+          if (electionLabelShown[result.electionDate]) nextLabelLeft = left;
+        });
         resultGroups.forEach(function (group) {
           var result = group.result;
           var resultX = xScale(result.electionTime);
@@ -3146,7 +3236,7 @@
             "aria-hidden": "true"
           }));
           var labelLeft = resultX - plot.left > 140;
-          resultLayer.appendChild(svgNode("text", {
+          if (electionLabelShown[result.electionDate]) resultLayer.appendChild(svgNode("text", {
             x: resultX + (labelLeft ? -6 : 6), y: plot.top + 12, "text-anchor": labelLeft ? "end" : "start",
             class: "election-timeseries__election-label", "aria-hidden": "true"
           }, "Valet " + (severalResults ? result.year : resultDay)));
@@ -3524,6 +3614,65 @@
       rangeCycle.addEventListener("click", function () {
         selectedRange = "cycle";
         renderChart();
+      });
+    }
+    rangeElections.forEach(function (entry) {
+      entry.button.addEventListener("click", function () {
+        selectedRange = "election";
+        selectedElection = entry;
+        renderChart();
+      });
+    });
+    if (rangeTrigger && rangeMenu) {
+      var setRangeMenu = function (open, returnFocus) {
+        rangeMenu.hidden = !open;
+        rangeTrigger.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open) {
+          var pressed = rangeMenu.querySelector("[aria-pressed=\"true\"]") || rangeMenu.querySelector("button");
+          if (pressed && pressed.focus) pressed.focus();
+        } else if (returnFocus && rangeTrigger.focus) {
+          rangeTrigger.focus();
+        }
+      };
+      rangeTrigger.addEventListener("click", function () {
+        setRangeMenu(rangeMenu.hidden, false);
+      });
+      // A choice closes the menu; the button then names what was chosen.
+      Array.prototype.forEach.call(rangeMenu.querySelectorAll("button"), function (button) {
+        button.addEventListener("click", function () {
+          if (!rangeMenu.hidden) setRangeMenu(false, true);
+        });
+      });
+      rangeMenu.addEventListener("keydown", function (event) {
+        var items = Array.prototype.slice.call(rangeMenu.querySelectorAll("button"));
+        var at = items.indexOf(document.activeElement);
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setRangeMenu(false, true);
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          var next = items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length];
+          if (next) next.focus();
+        }
+      });
+      rangeTrigger.addEventListener("keydown", function (event) {
+        if (event.key === "ArrowDown" && rangeMenu.hidden) {
+          event.preventDefault();
+          setRangeMenu(true, false);
+        } else if (event.key === "Escape" && !rangeMenu.hidden) {
+          setRangeMenu(false, true);
+        }
+      });
+      // Outside the picker, a click or focus closes the menu.
+      document.addEventListener("click", function (event) {
+        if (!rangeMenu.hidden && rangeTrigger.parentNode && !rangeTrigger.parentNode.parentNode.contains(event.target)) {
+          setRangeMenu(false, false);
+        }
+      });
+      document.addEventListener("focusin", function (event) {
+        if (!rangeMenu.hidden && !rangeTrigger.parentNode.parentNode.contains(event.target)) {
+          setRangeMenu(false, false);
+        }
       });
     }
     section.setAttribute("data-opening-view", viewMode);

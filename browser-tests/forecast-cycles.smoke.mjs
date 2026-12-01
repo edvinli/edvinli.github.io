@@ -134,6 +134,23 @@ function readChart(browser) {
       resultLines: Array.from(svg.querySelectorAll('[data-election-line]'))
         .map((node) => node.getAttribute('data-election-line')),
       fullButton: (document.getElementById('election-timeseries-range-full')?.textContent || '').trim(),
+      // The long ranges as one button and a menu of periods.
+      rangeMenu: (() => {
+        const trigger = document.getElementById('election-timeseries-range-menu-button');
+        const menu = document.getElementById('election-timeseries-range-menu');
+        if (!trigger || !menu) return null;
+        return {
+          trigger: trigger.textContent.replace('\u25be', '').trim(),
+          active: trigger.classList.contains('is-active'),
+          expanded: trigger.getAttribute('aria-expanded'),
+          open: !menu.hidden && getComputedStyle(menu).display !== 'none',
+          group: Array.from(document.getElementById('election-timeseries-range').querySelectorAll('button'))
+            .map((button) => button.id),
+          items: Array.from(menu.querySelectorAll('button')).map((button) =>
+            `${button.textContent.trim()}:${button.getAttribute('aria-pressed')}`),
+          focused: document.activeElement?.id || null,
+        };
+      })(),
       marks: svg.querySelectorAll('.election-timeseries__result').length,
       syntheticPolls: svg.querySelectorAll('[data-poll-point="true"][data-date="2026-10-15"]').length,
       // Past the mark budget each party's dots are a few merged paths; the
@@ -239,6 +256,59 @@ async function joined(viewport, name) {
       chart.cycleButton, { hidden: false, text: `Sedan valet ${archive.election_date.slice(0, 4)}`, pressed: 'false' });
     check('no horizontal scroll', chart.overflow <= 0, chart.overflow);
 
+    // ---- the period menu --------------------------------------------------
+    const periods = [`Sedan ${opening.election_date.slice(0, 4)}`, `Sedan valet ${archive.election_date.slice(0, 4)}`,
+      ...archivedYears.slice().reverse().map((year) => `Inför valet ${year}`)];
+    equal('the long ranges are one button beside the 30-day one', chart.rangeMenu?.group,
+      ['election-timeseries-range-menu-button', 'election-timeseries-range-short']);
+    equal('the button names the whole history and is closed',
+      [chart.rangeMenu?.trigger, chart.rangeMenu?.active, chart.rangeMenu?.expanded, chart.rangeMenu?.open],
+      [periods[0], true, 'false', false]);
+    await click(browser, 'election-timeseries-range-menu-button');
+    await settle();
+    chart = await readChart(browser);
+    equal('it opens a menu of every period, newest election first',
+      [chart.rangeMenu.expanded, chart.rangeMenu.open, chart.rangeMenu.items],
+      ['true', true, periods.map((label, index) => `${label}:${index === 0}`)]);
+    equal('focus moves to the period on screen', chart.rangeMenu.focused, 'election-timeseries-range-full');
+    await browser.evaluate(() => document.activeElement.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await settle();
+    chart = await readChart(browser);
+    equal('Escape closes it and returns focus to the button',
+      [chart.rangeMenu.open, chart.rangeMenu.expanded, chart.rangeMenu.focused],
+      [false, 'false', 'election-timeseries-range-menu-button']);
+    const middle = archives[Math.floor(archives.length / 2)];
+    const middleIndex = archives.indexOf(middle);
+    const middleYear = middle.election_date.slice(0, 4);
+    await click(browser, 'election-timeseries-range-menu-button');
+    await click(browser, `election-timeseries-range-election-${middleYear}`);
+    await settle();
+    chart = await readChart(browser);
+    equal(`"Inför valet ${middleYear}" runs from the election before it to its own`,
+      [chart.range, chart.xMin, chart.xMax], ['election', archives[middleIndex - 1].election_date, middle.election_date]);
+    equal('both elections\' results are on screen', chart.results,
+      [archives[middleIndex - 1].election_date, middle.election_date].join(' '));
+    equal('the menu closes and the button names the period',
+      [chart.rangeMenu.open, chart.rangeMenu.trigger, chart.rangeMenu.active, chart.rangeMenu.focused],
+      [false, `Inför valet ${middleYear}`, true, 'election-timeseries-range-menu-button']);
+    check('only that period is pressed',
+      chart.rangeMenu.items.filter((item) => item.endsWith(':true')).join() === `Inför valet ${middleYear}:true`,
+      chart.rangeMenu.items);
+    await click(browser, `election-timeseries-range-election-${archivedYears[0]}`);
+    await settle();
+    chart = await readChart(browser);
+    equal('the first election\'s period opens on the result before it',
+      [chart.xMin, chart.xMax, chart.results], [opening.election_date, earlier[0].election_date,
+        [opening.election_date, earlier[0].election_date].join(' ')]);
+    await click(browser, 'election-timeseries-range-short');
+    await settle();
+    chart = await readChart(browser);
+    equal('with the 30-day window on, the button offers the whole history again',
+      [chart.rangeMenu.trigger, chart.rangeMenu.active], [periods[0], false]);
+    await click(browser, 'election-timeseries-range-full');
+    await settle();
+
     await click(browser, 'election-timeseries-range-cycle');
     await settle();
     chart = await readChart(browser);
@@ -281,6 +351,7 @@ async function sameElection() {
     equal('no archive is joined', chart.cycles, null);
     equal('the chart is exactly the live history', chart.pointCount, plotted(archive));
     equal('the since-the-election range is not offered', chart.cycleButton, null);
+    equal('nor the period menu', chart.rangeMenu, null);
     equal('no earlier result is drawn', chart.results, archive.election_date);
     equal('no console errors', appErrors(browser).map((e) => e.text), []);
   } finally {
