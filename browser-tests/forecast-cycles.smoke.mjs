@@ -1,26 +1,29 @@
-// Two elections on one chart: the frozen 2026 history to the left of election
-// day, the live history for the next election to the right of it.
+// Every election from 2006 on one chart: the frozen histories of the 2010,
+// 2014, 2018, 2022 and 2026 elections to the left, the live history for the
+// next election to the right of them.
 //
 // The live history artifact covers one election. Once it targets a later one,
 // the page joins every archived cycle named in history/cycles.json -- verified
-// by SHA-256 -- onto the same axis. What this suite guards:
+// by SHA-256 -- onto the same axis, and draws every certified result the index
+// lists on its election day. What this suite guards:
 //
-// * the join is exact: every plotted point of both files is on the chart, and
+// * the join is exact: every plotted point of every file is on the chart, and
 //   nothing else;
 // * a line for one election never joins the next one's: every series breaks
-//   on election day, and the last 2026 forecast is labelled as the final one
-//   rather than the current one;
-// * the certified result sits on the break, and "Sedan valet 2026" opens the
-//   window there;
-// * it fails closed: an archive that does not verify, or a live history for the
-//   same election, leaves the chart exactly the live one.
+//   on each election day, and only the last 2026 forecast -- the only archived
+//   point that was ever published -- is labelled as a final one;
+// * each result sits on its election day, the 2006 result opens the axis, and
+//   "Sedan valet 2026" still opens the window on the last election;
+// * it fails closed: an archive or a result that does not verify is left out
+//   and the rest of the chart is unchanged, and an archive is never joined to
+//   a live history for its own election.
 //
-// No 2030 history exists yet, so the live side is a synthetic fixture
-// (fixtures/next-cycle-2030.json, built by fixtures/make-next-cycle-fixture.mjs)
-// whose points are copies of the final 2026 point. The suite overrides the live
-// history and pins the publication, so no forecast publication can change its
-// outcome: it is selected by the archive files, the app and the page, not by
-// the paths a publication writes.
+// The live side is a synthetic 2030 fixture (fixtures/next-cycle-2030.json,
+// built by fixtures/make-next-cycle-fixture.mjs) whose points are copies of the
+// final 2026 point. The suite overrides the live history and pins the
+// publication, so no forecast publication can change its outcome: it is
+// selected by the archive files, the app and the page, not by the paths a
+// publication writes.
 //
 // Usage:
 //   jekyll build --config _config.yml,_config.dev.yml
@@ -29,6 +32,7 @@
 import { launch } from './cdp.mjs';
 import { serve, pointerFor, historyFixture } from './server.mjs';
 import { readFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,8 +42,9 @@ const SITE = resolve(process.argv[2] || './_site');
 const PAGE = '/election-simulator/';
 const DESKTOP = { width: 1280, height: 1000 };
 const MOBILE = { width: 360, height: 800 };
-const ARCHIVE = 'files/election-simulator/history/2026/coalition-timeseries.json';
-const INDEX = 'files/election-simulator/history/cycles.json';
+const PUBLICATION = 'files/election-simulator';
+const ARCHIVE = `${PUBLICATION}/history/2026/coalition-timeseries.json`;
+const INDEX = `${PUBLICATION}/history/cycles.json`;
 const FIXTURE = join(HERE, 'fixtures', 'next-cycle-2030.json');
 const GENERATION = '20260913T054241Z-496dd879';
 const MONTHS = ['jan', 'feb', 'mars', 'apr', 'maj', 'juni',
@@ -124,7 +129,11 @@ function readChart(browser) {
           .map((node) => node.getAttribute('data-date'))
           .filter((date) => date > '2026-09-13' && date < '2026-09-20').length,
       })),
-      resultLine: svg.querySelector('[data-election-line]')?.getAttribute('data-election-line') || null,
+      results: svg.getAttribute('data-election-results'),
+      latestResult: svg.getAttribute('data-election-result'),
+      resultLines: Array.from(svg.querySelectorAll('[data-election-line]'))
+        .map((node) => node.getAttribute('data-election-line')),
+      fullButton: (document.getElementById('election-timeseries-range-full')?.textContent || '').trim(),
       marks: svg.querySelectorAll('.election-timeseries__result').length,
       syntheticPolls: svg.querySelectorAll('[data-poll-point="true"][data-date="2026-10-15"]').length,
       intro: (document.getElementById('election-timeseries-intro')?.textContent || '').trim(),
@@ -142,42 +151,63 @@ const click = (browser, id) => browser.evaluate((wanted) => {
   return true;
 }, id);
 
-const archive = await readJson(SITE, ARCHIVE);
+const index = await readJson(SITE, INDEX);
+const archives = await Promise.all([...index.cycles]
+  .sort((a, b) => (a.election_date < b.election_date ? -1 : 1))
+  .map((cycle) => readJson(SITE, PUBLICATION, cycle.path)));
+const archive = archives.find((history) => history.election_date === '2026-09-13');
+const earlier = archives.filter((history) => history !== archive);
+const results = [...(index.results || [])].sort((a, b) => (a.election_date < b.election_date ? -1 : 1));
 const live = JSON.parse(await readFile(FIXTURE, 'utf8'));
 const liveLatest = live.series.at(-1).date;
+const opening = results.find((result) => result.election_date < archives[0].series[0].date &&
+  JSON.parse(readFileSync(join(SITE, PUBLICATION, result.path), 'utf8')).next_election_date ===
+    archives[0].election_date);
+const elections = (histories) => histories.map((history) => history.election_date).join(' ');
+const plottedAll = (histories) => histories.reduce((sum, history) => sum + plotted(history), 0);
+const years = (histories) => histories.map((history) => history.election_date.slice(0, 4));
+const allResults = [...results.map((result) => result.election_date), archive.election_date].sort();
 
 // --- 1. the joined chart ----------------------------------------------------
 
 async function joined(viewport, name) {
-  console.log(`\n[two elections] ${name}`);
+  console.log(`\n[every election since 2006] ${name}`);
   const { server, browser } = await open(viewport, { history: await historyFixture(FIXTURE) });
   try {
     let chart = await readChart(browser);
-    equal('both elections are on the axis', chart.cycles, `${archive.election_date} ${live.election_date}`);
-    equal('every plotted point of both files, and nothing else',
-      chart.pointCount, plotted(archive) + plotted(live));
+    equal('every election is on the axis', chart.cycles, elections([...archives, live]));
+    equal('every plotted point of every file, and nothing else',
+      chart.pointCount, plottedAll(archives) + plotted(live));
     equal('the chart opens on the whole history', chart.range, 'full');
     equal('the axis ends at the latest live forecast', chart.xMax, liveLatest);
-    check('the axis starts with the 2026 history', chart.xMin <= archive.series[0].date, chart.xMin);
-    check('every series breaks on election day',
-      chart.groups.length > 0 && chart.groups.every((g) => g.segments >= 2 && g.medianSubpaths >= 2), chart.groups);
-    // The synthetic cycle starts a week after election day. Even with no
-    // omittedDates entry, that is not an adjacent observed boundary and must
-    // remain visibly unjoined.
+    equal('the axis starts on the election the first cycle starts from', chart.xMin, opening.election_date);
+    equal('the whole-history range is named by that year', chart.fullButton, `Sedan ${opening.election_date.slice(0, 4)}`);
+    check('every series breaks on every election day',
+      chart.groups.length > 0 && chart.groups.every((g) => g.segments >= archives.length + 1 &&
+        g.medianSubpaths >= archives.length + 1), chart.groups);
+    // Each cycle starts a week or more after the election before it. Even with
+    // no omittedDates entry, that is not an adjacent observed boundary and
+    // must remain visibly unjoined.
     check('a non-adjacent cycle start does not receive a median bridge',
       chart.groups.length > 0 && chart.groups.every((g) => g.bridges.length === 0), chart.groups);
     check('no forecast is drawn between election day and the first live point',
       chart.groups.every((g) => g.between === 0), chart.groups);
     check('only the live forecast is the current one',
       chart.groups.every((g) => JSON.stringify(g.current) === JSON.stringify([liveLatest])), chart.groups);
-    check('the last 2026 forecast is labelled as the final one',
-      chart.groups.every((g) => g.finals.includes(archive.election_date)), chart.groups);
-    equal('the result sits on the break', chart.resultLine, archive.election_date);
-    equal('one result mark per drawn series', chart.marks, chart.groups.length);
+    check('only the last published 2026 forecast is labelled as a final one',
+      chart.groups.every((g) => JSON.stringify(g.finals) === JSON.stringify([archive.election_date])), chart.groups);
+    equal('every result is on its election day', chart.results, allResults.join(' '));
+    equal('one election line per result', chart.resultLines, allResults);
+    equal('the latest result is still the 2026 one', chart.latestResult, archive.election_date);
+    equal('one result mark per drawn series and election', chart.marks, chart.groups.length * allResults.length);
     check('the live polls are drawn', chart.syntheticPolls > 0, chart.syntheticPolls);
-    check('the intro names both elections',
-      chart.intro.startsWith(`Till vänster prognoserna inför valet den ${swedishDay(archive.election_date)}`) &&
-      chart.intro.includes(`inför valet ${live.election_date.slice(0, 4)}`), chart.intro);
+    const archivedYears = years(archives);
+    check('the intro names every election',
+      chart.intro.startsWith(`Till vänster prognoserna inför valen ${archivedYears.slice(0, -1).join(', ')} och ${archivedYears.at(-1)}`) &&
+      chart.intro.includes(`inför valet ${live.election_date.slice(0, 4)}`) &&
+      chart.intro.includes('Romberna på valdagarna visar valresultaten'), chart.intro);
+    check('the intro says when the first cycle starts',
+      chart.intro.includes(`inför valet ${archivedYears[0]} börjar den i januari 2007`), chart.intro);
     check('the dynamics note dates the 112-day cap for the live election',
       chart.dynamics.includes(`före ${swedishDay(offset(live.election_date, -112))}`), chart.dynamics);
     equal('the since-the-election range is offered',
@@ -189,17 +219,19 @@ async function joined(viewport, name) {
     chart = await readChart(browser);
     equal('"Sedan valet" opens on election day', [chart.xMin, chart.xMax], [archive.election_date, liveLatest]);
     equal('and says it is pressed', chart.cycleButton.pressed, 'true');
-    equal('the result is still on screen', chart.marks, chart.groups.length);
+    equal('only that result is on screen', [chart.results, chart.marks],
+      [archive.election_date, chart.groups.length]);
 
     await click(browser, 'election-timeseries-range-full');
     if (await click(browser, 'election-timeseries-view-parties')) {
       await settle();
       chart = await readChart(browser);
-      equal('the party view spans both elections', chart.view, 'parties');
-      check('party series break on election day too',
-        chart.groups.length > 0 && chart.groups.every((g) => g.segments >= 2), chart.groups);
+      equal('the party view spans every election', chart.view, 'parties');
+      check('party series break on every election day too',
+        chart.groups.length > 0 && chart.groups.every((g) => g.segments >= archives.length + 1), chart.groups);
+      equal('the party view keeps the whole axis', chart.xMin, opening.election_date);
     } else {
-      check('the party view is offered across both elections', false);
+      check('the party view is offered across every election', false);
     }
     equal('no console errors', appErrors(browser).map((e) => e.text), []);
   } finally {
@@ -213,15 +245,18 @@ async function joined(viewport, name) {
 async function sameElection() {
   console.log('\n[live history for the archived election] desktop');
   // The state deployed until the first publication for the next election: the
-  // live history is the 2026 one, and the archive must not be joined to itself.
-  // Served explicitly rather than read from the deployed file, which stops
-  // being the 2026 history on that first publication.
+  // live history is the 2026 one, an election the index has archived. It is
+  // drawn alone, exactly as it was then: no archive is joined -- neither its
+  // own nor the elections before it. Served explicitly rather than read from
+  // the deployed file, which stopped being the 2026 history on that
+  // publication.
   const { server, browser } = await open(DESKTOP, { history: await historyFixture(join(SITE, ARCHIVE)) });
   try {
     const chart = await readChart(browser);
     equal('no archive is joined', chart.cycles, null);
     equal('the chart is exactly the live history', chart.pointCount, plotted(archive));
     equal('the since-the-election range is not offered', chart.cycleButton, null);
+    equal('no earlier result is drawn', chart.results, archive.election_date);
     equal('no console errors', appErrors(browser).map((e) => e.text), []);
   } finally {
     await browser.close();
@@ -230,18 +265,26 @@ async function sameElection() {
 }
 
 async function tamperedArchive() {
-  console.log('\n[archive that does not verify] desktop');
+  console.log('\n[archive and result that do not verify] desktop');
   const root = await mkdtemp(join(tmpdir(), 'forecast-cycles-site-'));
   try {
     await cp(SITE, root, { recursive: true });
     const bytes = await readFile(join(root, ARCHIVE), 'utf8');
     await writeFile(join(root, ARCHIVE), bytes.replace('"schema_version":"1.1"', '"schema_version": "1.1"'));
+    const tamperedResult = results.find((result) => result.election_date === earlier[0].election_date);
+    const resultPath = join(root, PUBLICATION, tamperedResult.path);
+    await writeFile(resultPath, (await readFile(resultPath, 'utf8')) + ' ');
     const { server, browser } = await open(DESKTOP, { root, history: await historyFixture(FIXTURE) });
     try {
       const chart = await readChart(browser);
-      equal('the archive is left out', chart.cycles, null);
-      equal('the chart is exactly the live history', chart.pointCount, plotted(live));
-      equal('the since-the-election range is not offered', chart.cycleButton, null);
+      equal('the archive is left out and the others stay', chart.cycles, elections([...earlier, live]));
+      equal('the chart is the verified archives and the live history',
+        chart.pointCount, plottedAll(earlier) + plotted(live));
+      check('the result is left out and the others stay',
+        !chart.results.split(' ').includes(tamperedResult.election_date) &&
+        chart.results.split(' ').length === allResults.length - 1, chart.results);
+      equal('the since-the-election range opens on the last verified election',
+        chart.cycleButton?.text, `Sedan valet ${earlier.at(-1).election_date.slice(0, 4)}`);
       equal('no console errors', appErrors(browser).map((e) => e.text), []);
     } finally {
       await browser.close();
@@ -252,16 +295,26 @@ async function tamperedArchive() {
   }
 }
 
-// The index itself, against the file it names: a stale hash would silently
-// drop 2026 from the chart the day the first 2030 history is published.
-const index = await readJson(SITE, INDEX);
+// The index itself, against the files it names: a stale hash would silently
+// drop an election from the chart.
 const { createHash } = await import('node:crypto');
+const sha256 = async (path) => createHash('sha256').update(await readFile(join(SITE, PUBLICATION, path))).digest('hex');
 console.log('\n[archive index]');
-equal('the index names the frozen 2026 history',
-  index.cycles.map((cycle) => [cycle.election_date, cycle.path]),
-  [[archive.election_date, 'history/2026/coalition-timeseries.json']]);
-equal('its hash is the served file\'s',
-  index.cycles[0].sha256, createHash('sha256').update(await readFile(join(SITE, ARCHIVE))).digest('hex'));
+equal('the index names every frozen history, oldest first',
+  archives.map((history) => [history.election_date, `history/${history.election_date.slice(0, 4)}/coalition-timeseries.json`]),
+  [...index.cycles].sort((a, b) => (a.election_date < b.election_date ? -1 : 1))
+    .map((cycle) => [cycle.election_date, cycle.path]));
+check('the first archived election is 2010', archives[0].election_date === '2010-09-19', archives[0].election_date);
+for (const cycle of index.cycles) {
+  equal(`the ${cycle.election_date} hash is the served file's`, cycle.sha256, await sha256(cycle.path));
+}
+equal('the index lists every earlier result',
+  results.map((result) => [result.election_date, result.path]),
+  ['2006-09-17', '2010-09-19', '2014-09-14', '2018-09-09', '2022-09-11']
+    .map((day) => [day, `results/${day.slice(0, 4)}.json`]));
+for (const result of results) {
+  equal(`the ${result.election_date} result hash is the served file's`, result.sha256, await sha256(result.path));
+}
 
 await joined(DESKTOP, 'desktop');
 await joined(MOBILE, 'mobile');

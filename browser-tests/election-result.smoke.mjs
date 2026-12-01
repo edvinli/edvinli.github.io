@@ -186,6 +186,10 @@ function readPage(browser) {
   });
 }
 
+// The marks of this result; any earlier election's result is drawn in a
+// layer of its own and is the archive suites' subject.
+const ownMarks = (chart) => chart.marks.filter((mark) => mark.date === result.election_date);
+
 function readChart(browser) {
   return browser.evaluate(() => {
     const svg = document.getElementById('election-timeseries-svg');
@@ -196,7 +200,13 @@ function readChart(browser) {
       electionAttr: svg.getAttribute('data-election-result'),
       xMax: svg.getAttribute('data-x-axis-max'),
       line: line ? line.getAttribute('data-election-line') : null,
+      // Every election day drawn: the archived elections before 2026 have
+      // their results on the chart too, each in a layer of its own.
+      lines: Array.from(svg.querySelectorAll('[data-election-line]'))
+        .map((node) => node.getAttribute('data-election-line')),
+      results: (svg.getAttribute('data-election-results') || '').split(' ').filter(Boolean),
       marks: Array.from(svg.querySelectorAll('.election-timeseries__result')).map((node) => ({
+        date: node.closest('[data-election-result-layer]')?.getAttribute('data-election-date') ?? null,
         series: node.getAttribute('data-result-series'),
         value: Number(node.getAttribute('data-result-value')),
         seats: Number(node.getAttribute('data-result-seats')),
@@ -533,16 +543,18 @@ async function decided(viewport, name) {
     // The chart: the result sits on the last day of the 2026 series, never
     // beyond it, and each mark is on the chart's own scale for its series.
     let chart = await readChart(browser);
-    equal('the election line is at election day', chart.line, result.election_date);
+    check('the election line is at election day', chart.lines.includes(result.election_date), chart.lines);
     if (historyIsDecided) {
       check('nothing is drawn past election day', chart.xMax <= result.election_date, chart.xMax);
       check('the intro says the last point is the last forecast', /romberna visar valresultatet/.test(chart.intro), chart.intro);
     } else {
       equal('the axis runs on to the latest forecast for the next election', chart.xMax, liveLatest);
-      check('the intro points to the result', /Romberna på valdagen visar valresultatet/.test(chart.intro), chart.intro);
+      check('the intro points to the result', /Romberna på valdag(en|arna) visar valresultat(et|en)/.test(chart.intro), chart.intro);
     }
     check('the result key is shown', !chart.keyHidden);
-    equal('one result mark per drawn series', chart.marks.map((m) => m.series), chart.drawnSeries);
+    equal('one result mark per drawn series', ownMarks(chart).map((m) => m.series), chart.drawnSeries);
+    equal('every result on the chart has one mark per drawn series', chart.marks.length,
+      chart.drawnSeries.length * chart.results.length);
     const archiveLastDate = archivedHistory.series
       .filter((point) => point.provenance !== 'prospective_archived').at(-1)?.date;
     const liveFirstDate = liveHistory.series
@@ -565,8 +577,8 @@ async function decided(viewport, name) {
     // The chart opens on Partier: the party marks are the certified shares.
     equal('the chart opens on the party view', chart.view, 'parties');
     check('party marks are the certified shares',
-      chart.marks.length === PARTIES.length && chart.marks.every((mark) =>
-        near(mark.value, result.parties[mark.series].vote_share_pct, 1e-3)), chart.marks);
+      ownMarks(chart).length === PARTIES.length && ownMarks(chart).every((mark) =>
+        near(mark.value, result.parties[mark.series].vote_share_pct, 1e-3)), ownMarks(chart));
 
     await click(browser, 'election-timeseries-view-coalitions');
     await settle();
@@ -574,18 +586,18 @@ async function decided(viewport, name) {
     equal('Koalitioner shows the two default blocs', chart.drawnSeries, BLOCS.map((bloc) => bloc.id));
     const coalition = (id) => BLOCS.find((bloc) => bloc.id === id).parties;
     check('coalition vote marks are renormalized over the eight parties',
-      chart.marks.length === BLOCS.length &&
-      chart.marks.every((mark) => near(mark.value, expectedChartValue(coalition(mark.series), 'vote').value, 1e-3)),
-      chart.marks);
+      ownMarks(chart).length === BLOCS.length &&
+      ownMarks(chart).every((mark) => near(mark.value, expectedChartValue(coalition(mark.series), 'vote').value, 1e-3)),
+      ownMarks(chart));
 
     await click(browser, 'election-timeseries-seats');
     await settle();
     chart = await readChart(browser);
     check('coalition seat marks are a share of the chamber',
-      chart.marks.length > 0 && chart.marks.every((mark) => {
+      ownMarks(chart).length > 0 && ownMarks(chart).every((mark) => {
         const expected = expectedChartValue(coalition(mark.series), 'seats');
         return near(mark.value, expected.value, 1e-3) && mark.seats === expected.seats;
-      }), chart.marks);
+      }), ownMarks(chart));
     equal('no console errors', appErrors(browser).map((e) => e.text), []);
   } finally {
     await browser.close();
@@ -752,8 +764,10 @@ async function invalidResult() {
       const chart = await readChart(browser);
       check('the result is not shown', page.resultHidden);
       check('the comparison is not shown', page.deltaHidden);
-      equal('no result marks on the chart', chart.marks.length, 0);
-      check('the result key stays hidden', chart.keyHidden);
+      equal('no marks for the refused result', ownMarks(chart).length, 0);
+      check('no election line for the refused result', !chart.lines.includes(result.election_date), chart.lines);
+      // Earlier elections' results are their own files and still verify.
+      equal('the result key is shown exactly when another result is drawn', chart.keyHidden, chart.marks.length === 0);
       equal('no console errors', appErrors(browser).map((e) => e.text), []);
     } finally {
       await browser.close();

@@ -502,8 +502,10 @@ async function midCampaign() {
     const page = await readPage(browser);
     equal('the chart opens on the full history again',
       page.rangePressed, ['full:true', 'short:false']);
+    // At or before the history's first point: archived elections before it
+    // (history/cycles.json) open the full range further to the left.
     check('and it really is showing the full history',
-      page.axisDomain && page.axisDomain[0].startsWith('2022'), page.axisDomain);
+      page.axisDomain && page.axisDomain[0] <= history.series[0].date, page.axisDomain);
     // The panel is a property of the publication, not of the calendar.
     equal('the headline panel is unaffected by the range default',
       [page.sectionHidden, page.tiles.length], [false, 2]);
