@@ -136,6 +136,17 @@ function readChart(browser) {
       fullButton: (document.getElementById('election-timeseries-range-full')?.textContent || '').trim(),
       marks: svg.querySelectorAll('.election-timeseries__result').length,
       syntheticPolls: svg.querySelectorAll('[data-poll-point="true"][data-date="2026-10-15"]').length,
+      // Past the mark budget each party's dots are a few merged paths; the
+      // group then reports how many polls it drew.
+      pollMarks: svg.getAttribute('data-poll-marks'),
+      forecastPoints: svg.getAttribute('data-forecast-points'),
+      pollGroups: Array.from(svg.querySelectorAll('.election-timeseries__poll-group')).map((group) => ({
+        id: group.getAttribute('data-coalition'),
+        count: Number(group.getAttribute('data-poll-count')),
+        paths: group.querySelectorAll('.election-timeseries__poll--merged').length,
+        dots: Array.from(group.querySelectorAll('.election-timeseries__poll--merged'))
+          .reduce((sum, node) => sum + (node.getAttribute('d').match(/M/g) || []).length, 0),
+      })),
       intro: (document.getElementById('election-timeseries-intro')?.textContent || '').trim(),
       dynamics: (document.getElementById('election-timeseries-dynamics-note')?.textContent || '').trim(),
       view: svg.getAttribute('data-view-mode'),
@@ -200,7 +211,21 @@ async function joined(viewport, name) {
     equal('one election line per result', chart.resultLines, allResults);
     equal('the latest result is still the 2026 one', chart.latestResult, archive.election_date);
     equal('one result mark per drawn series and election', chart.marks, chart.groups.length * allResults.length);
-    check('the live polls are drawn', chart.syntheticPolls > 0, chart.syntheticPolls);
+    // Every cycle since 2006 is far past the mark budget: the interior
+    // forecast points give way to the plot's hit target, and the poll dots
+    // are merged -- every poll of every cycle, live ones included.
+    equal('only the endpoints remain as forecast marks', chart.forecastPoints, 'endpoints');
+    equal('the poll dots are merged', chart.pollMarks, 'merged');
+    const pollsWith = (payload, party) => (payload.polls || [])
+      .filter((poll) => Number.isFinite(poll.parties?.[party])).length;
+    equal('every archived and live poll is drawn for every party',
+      chart.pollGroups.map((group) => [group.id, group.count, group.dots]),
+      chart.pollGroups.map((group) => {
+        const expected = [...earlier, archive, live].reduce((sum, payload) => sum + pollsWith(payload, group.id), 0);
+        return [group.id, expected, expected];
+      }));
+    check('the live polls are among them', live.polls.some((poll) => poll.publication_date >= '2026-10-01'),
+      live.polls.map((poll) => poll.publication_date));
     const archivedYears = years(archives);
     check('the intro names every election',
       chart.intro.startsWith(`Till vänster prognoserna inför valen ${archivedYears.slice(0, -1).join(', ')} och ${archivedYears.at(-1)}`) &&

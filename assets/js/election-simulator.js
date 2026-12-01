@@ -1465,6 +1465,13 @@
   var HISTORY_ARCHIVE_INDEX = "history/cycles.json";
   var HISTORY_ARCHIVE_SCHEMA = "1.0";
   var HISTORY_ARCHIVE_ROLE = "forecast_history_archive";
+  // Marks of one kind past which they are drawn cheaply; see
+  // renderForecastHistory. One election cycle in the party view stays under
+  // both, every cycle since 2006 does not. Merged poll dots look the same as
+  // separate ones, so their budget is the lower of the two.
+  var HISTORY_POINT_BUDGET = 4000;
+  var HISTORY_POLL_BUDGET = 3000;
+  var HISTORY_POLL_LAYERS = 16;
   var HISTORY_MONTH_NAMES = ["januari", "februari", "mars", "april", "maj", "juni",
     "juli", "augusti", "september", "oktober", "november", "december"];
 
@@ -2854,6 +2861,21 @@
       // likely to hover -- the two sets would otherwise sit side by side and
       // read as one crowded column of unexplained numbers.
       var endpointLayer = svgNode("g", { "data-endpoint-labels": "true" });
+      // A mark per forecast and per poll is cheap over one election cycle.
+      // Over every cycle since 2006 it is some 26,000 SVG nodes in the party
+      // view, and the browser restyles and repaints all of them on every
+      // pointer move. Past a budget the marks the eye cannot tell apart are
+      // drawn more cheaply, with nothing on screen changing: the interior
+      // forecast points are invisible outside the 30-day window anyway (hover
+      // and keyboard go through the plot's hit target, and the readout reads
+      // the point itself), and each party's poll dots become a few paths
+      // instead of one node per poll.
+      var thinForecastPoints = activeDomain.range !== "short" &&
+        visibleHistoryPoints.length * definitions.length > HISTORY_POINT_BUDGET;
+      var mergePolls = selectedMetric === "vote" &&
+        visiblePollPoints.length * definitions.length > HISTORY_POLL_BUDGET;
+      svg.setAttribute("data-forecast-points", thinForecastPoints ? "endpoints" : "every");
+      svg.setAttribute("data-poll-marks", mergePolls ? "merged" : "every");
       definitions.forEach(function (definition, seriesOrder) {
         var validPoints = visibleHistoryPoints.filter(function (point) {
           return point.groups && point.groups[definition.id] && point.groups[definition.id][selectedMetric];
@@ -2923,6 +2945,9 @@
         });
         var latest = currentPoints.length ? currentPoints[currentPoints.length - 1] : curvePoints[curvePoints.length - 1];
         curvePoints.forEach(function (point) {
+          // The last published forecast before each election stays a mark of
+          // its own: one per series, and a keyboard stop worth having.
+          if (thinForecastPoints && point !== latest && point.provenance !== "final_production") return;
           var rawPointValues = point.groups[definition.id][selectedMetric];
           var pointValues = historyDisplayQuantiles(point.groups[definition.id], selectedMetric);
           var current = point === latest;
@@ -3042,6 +3067,37 @@
             "data-series-order": String(seriesOrder)
           });
           scatterLayer.appendChild(pollGroup);
+          if (mergePolls) {
+            // Dots are dealt round-robin into a few paths. One path fills
+            // overlapping dots once, so a single path would lose how polls
+            // pile up; neighbouring polls land in different paths, so up to
+            // HISTORY_POLL_LAYERS overlapping dots still darken as before.
+            var radius = compactChart ? 3.2 : 3.5;
+            var layers = [];
+            var counts = [];
+            var drawn = 0;
+            visiblePollPoints.forEach(function (poll) {
+              var pollValue = poll.values && historyNumber(poll.values[definition.id]);
+              if (pollValue === null) return;
+              var layer = drawn % HISTORY_POLL_LAYERS;
+              var cx = xScale(poll.time);
+              var cy = yScale(pollValue);
+              layers[layer] = (layers[layer] || "") + "M" + (cx - radius).toFixed(1) + "," + cy.toFixed(1) +
+                "a" + radius + "," + radius + " 0 1,0 " + (2 * radius) + ",0" +
+                "a" + radius + "," + radius + " 0 1,0 " + (-2 * radius) + ",0";
+              counts[layer] = (counts[layer] || 0) + 1;
+              drawn += 1;
+            });
+            pollGroup.setAttribute("data-poll-count", String(drawn));
+            layers.forEach(function (d, layer) {
+              pollGroup.appendChild(svgNode("path", {
+                class: "election-timeseries__poll election-timeseries__poll--merged", d: d,
+                fill: definition.color, "data-poll-layer": String(layer),
+                "data-poll-count": String(counts[layer]), "data-coalition": definition.id
+              }));
+            });
+            return;
+          }
           visiblePollPoints.forEach(function (poll) {
             var pollValue = poll.values && historyNumber(poll.values[definition.id]);
             if (pollValue === null) return;
