@@ -1136,7 +1136,10 @@ async function runViewport(viewport, site) {
         topmost: drawn.length ? drawn[drawn.length - 1].getAttribute('data-coalition') : null,
       };
     });
-    const onLine = await browser.evaluate((party) => {
+    // Where the party's line is on screen now. Measured again right before
+    // the tap below: the readout that comes and goes with the pointer can
+    // move the chart, and a tap at stale coordinates misses the line.
+    const lineTarget = () => browser.evaluate((party) => {
       const svg = document.getElementById('election-timeseries-svg');
       const box = svg.getBoundingClientRect();
       const scale = box.width / svg.viewBox.baseVal.width;
@@ -1148,6 +1151,23 @@ async function runViewport(viewport, site) {
         y: box.top + Number(point.getAttribute('cy')) * scale,
       } : null;
     }, big);
+    // Resolves once the chart has stopped moving: same position and scroll
+    // over consecutive reads.
+    const chartAtRest = async () => {
+      let last = null;
+      let still = 0;
+      const end = Date.now() + 3000;
+      while (Date.now() < end && still < 2) {
+        const now = await browser.evaluate(() => {
+          const box = document.getElementById('election-timeseries-svg').getBoundingClientRect();
+          return [Math.round(box.top * 10), Math.round(box.left * 10), Math.round(window.scrollY * 10)].join(',');
+        });
+        still = now === last ? still + 1 : 0;
+        last = now;
+        await settle(100);
+      }
+    };
+    const onLine = await lineTarget();
     check('the largest party has a line to point at', Boolean(onLine));
     if (onLine) {
       await movePointer(browser, onLine.x, onLine.y);
@@ -1176,7 +1196,11 @@ async function runViewport(viewport, site) {
       });
       check('a phone with all parties on rests without polls or 90 % bands',
         quiet.mode === 'true' && quiet.pollGroupsShown === 0 && quiet.ninetyShown === 0, quiet);
-      await tap(browser, onLine.x, onLine.y);
+      await chartAtRest();
+      const tapAt = (await lineTarget()) || onLine;
+      await tap(browser, tapAt.x, tapAt.y);
+      await browser.waitFor((party) =>
+        document.getElementById('election-timeseries-svg').getAttribute('data-focused-series') === party, 3000, big);
       const tapped = await readState(browser);
       const tappedFocus = await readFocus();
       check('tapping a line pins a readout for that party alone',
