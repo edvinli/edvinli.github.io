@@ -23,13 +23,20 @@ const PAGE = '/election-simulator/';
 const HISTORY_RELATIVE = join('files', 'election-simulator', 'history', 'coalition-timeseries.json');
 const ELECTION_DATE = '2026-09-13';
 const PARTY_ORDER = ['M', 'L', 'C', 'KD', 'S', 'V', 'MP', 'SD'];
+// The two main blocs. C + L + M + KD + SD is not published by the history
+// artifact; the page mirrors it from S + V + MP (withDerivedBlocs below does
+// the same to the test's copy, so the page is checked against the mirror).
 const DEFAULT_COALITIONS = [
-  ['V', 'MP', 'S', 'C'],
-  ['L', 'KD', 'M', 'SD'],
+  ['S', 'V', 'MP'],
+  ['C', 'L', 'M', 'KD', 'SD'],
+];
+const DERIVED_BLOCS = [
+  { id: 'c_l_m_kd_sd', parties: ['C', 'L', 'M', 'KD', 'SD'], complementOf: ['S', 'V', 'MP'] },
 ];
 const EXTRA_COALITIONS = [
+  ['V', 'MP', 'S', 'C'],
+  ['L', 'KD', 'M', 'SD'],
   ['S', 'M'],
-  ['V', 'S', 'MP'],
   ['S', 'MP', 'C'],
   ['C', 'KD', 'L', 'M'],
   ['S', 'MP', 'C', 'KD'],
@@ -158,6 +165,29 @@ async function closeBrowser(scope, browser, server) {
   if (failure) throw failure.reason;
 }
 
+// In every simulated chamber the eight parties hold all 349 seats and, over
+// those eight, 100 % of the vote, so a bloc's quantiles are its complement's
+// mirrored: p05 = total - p95, p25 = total - p75, p50 = total - p50.
+function mirror(values, total) {
+  return values && {
+    p05: total - values.p95, p25: total - values.p75, p50: total - values.p50,
+    p75: total - values.p25, p95: total - values.p05,
+  };
+}
+
+function withDerivedBlocs(history) {
+  for (const bloc of DERIVED_BLOCS) {
+    const base = coalitionKey(history, bloc.complementOf);
+    if (!base || coalitionKey(history, bloc.parties)) continue;
+    history.coalitions = { ...history.coalitions, [bloc.id]: bloc.parties };
+    for (const point of history.series || []) {
+      const group = point.groups?.[base];
+      if (group) point.groups[bloc.id] = { vote: mirror(group.vote, 100), seats: mirror(group.seats, 349) };
+    }
+  }
+  return history;
+}
+
 function coalitionKey(history, parties) {
   const match = Object.entries(history.coalitions || {}).find(([, members]) =>
     Array.isArray(members) && sameParties(members, parties));
@@ -188,7 +218,10 @@ function validateHistory(history) {
   const hash = history?.poll_source_sha256 || history?.poll_data_sha256 || history?.poll_data_hash;
   check('history carries a poll-source hash', typeof hash === 'string' && /^[0-9a-f]{64}$/i.test(hash), hash);
 
-  for (const parties of ALL_COALITIONS) {
+  // The derived bloc is mirrored from its published complement, so only the
+  // published coalitions are expected in the artifact itself.
+  const derived = (parties) => DERIVED_BLOCS.some((bloc) => sameParties(bloc.parties, parties));
+  for (const parties of ALL_COALITIONS.filter((parties) => !derived(parties))) {
     const key = coalitionKey(history, parties);
     check(`history contains ${labelFor(parties)}`, key !== null, history?.coalitions);
   }
@@ -243,7 +276,7 @@ function validateHistory(history) {
     } else if (point.dynamics_horizon_days > point.horizon_days) {
       pointIssues.push(`${prefix}: dynamics horizon exceeds actual horizon`);
     }
-    for (const parties of ALL_COALITIONS) {
+    for (const parties of ALL_COALITIONS.filter((parties) => !derived(parties))) {
       const key = coalitionKey(history, parties);
       const group = key && point.groups && point.groups[key];
       const voteIssue = validateQuantiles(group?.vote, `${prefix} ${labelFor(parties)} vote`);
@@ -297,7 +330,7 @@ async function readHistoryFile(root) {
     throw new Error(`history artifact is not valid JSON: ${error.message}`);
   }
   validateHistory(history);
-  return history;
+  return withDerivedBlocs(history);
 }
 
 // Exercise the consumer deterministically by always overlaying the contract
@@ -315,7 +348,9 @@ async function prepareSite(transform = (history) => history, validate = true) {
   await writeFile(historyPath, `${JSON.stringify(history)}\n`);
   if (validate) await readHistoryFile(root);
   console.log('\nusing deterministic forecast-history browser fixture');
-  return { root, history, fallback: true, cleanup: () => rm(root, { recursive: true, force: true }) };
+  // The file is written as published; the expectations carry the mirrored
+  // bloc the page derives from it.
+  return { root, history: withDerivedBlocs(history), fallback: true, cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 
 async function waitForApp(browser) {

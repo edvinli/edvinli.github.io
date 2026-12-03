@@ -64,8 +64,8 @@
   // "Regeringsalternativ".
   var GOVERNMENT_PRESETS = [
     ["S", "V", "MP"],
+    ["C", "L", "M", "KD", "SD"],
     ["S", "C", "MP"],
-    ["S", "C", "MP", "V"],
     ["S", "KD", "C", "MP"],
     ["SD", "L", "M", "KD"],
     ["S", "M", "C"]
@@ -779,8 +779,25 @@
 
   // Every field the panel prints, or nothing: a bloc missing one of them would
   // otherwise render a row with an em dash where a headline number belongs.
+  // The publication's named groups are read first; a bloc it does not name
+  // (C + L + M + KD + SD) is read from its joint coalition table, which
+  // carries the same fields for every combination of the eight parties.
+  function publishedCoalition(groups, parties) {
+    var table = groups && groups.coalition_builder;
+    var entries = table && table.coalitions;
+    if (!entries || typeof entries !== "object") return null;
+    var found = null;
+    Object.keys(entries).forEach(function (key) {
+      var entry = entries[key];
+      if (!found && entry && sameParties(entry.parties, parties)) found = entry;
+    });
+    return found;
+  }
+
   function blocSummary(groups, definition) {
-    var published = groups && groups.groups && groups.groups[definition.id];
+    var named = groups && groups.groups && groups.groups[definition.id];
+    var published = named && sameParties(named.parties, definition.parties)
+      ? named : publishedCoalition(groups, definition.parties);
     if (!published || !sameParties(published.parties, definition.parties)) return null;
     var probability = num(published.prob_majority);
     var median = num(published.median_seats);
@@ -1033,11 +1050,17 @@
   var PARTY_SEAT_DEFINITION = "statutory_mandate_allocation";
   var PARTY_VIEW_SCHEMA = "1.0";
   var NATIONAL_THRESHOLD_PCT = 4;
+  // The two main blocs come first and are drawn by default: S + V + MP and
+  // C + L + M + KD + SD. The second is not a coalition the history artifact
+  // publishes; it is derived from S + V + MP as its exact complement (see
+  // historyComplement), and the forecast's own numbers for it come from the
+  // publication's joint coalition table (blocSummary).
   var HISTORY_COALITIONS = [
-    { id: "red_green_center", label: "V + MP + S + C", parties: ["V", "MP", "S", "C"], color: "#bd3348", defaultOn: true },
-    { id: "tido", label: "L + KD + M + SD", parties: ["L", "KD", "M", "SD"], color: "#315fa8", defaultOn: true },
+    { id: "v_s_mp", label: "S + V + MP", parties: ["S", "V", "MP"], color: "#bd3348", defaultOn: true },
+    { id: "c_l_m_kd_sd", label: "C + L + M + KD + SD", parties: ["C", "L", "M", "KD", "SD"], color: "#315fa8", defaultOn: true, complementOf: "v_s_mp" },
+    { id: "red_green_center", label: "V + MP + S + C", parties: ["V", "MP", "S", "C"], color: "#35866f", defaultOn: false },
+    { id: "tido", label: "L + KD + M + SD", parties: ["L", "KD", "M", "SD"], color: "#5a6b8c", defaultOn: false },
     { id: "s_m", label: "S + M", parties: ["S", "M"], color: "#7b5b9d", defaultOn: false },
-    { id: "v_s_mp", label: "V + S + MP", parties: ["V", "S", "MP"], color: "#35866f", defaultOn: false },
     { id: "s_mp_c", label: "S + MP + C", parties: ["S", "MP", "C"], color: "#a26a1f", defaultOn: false },
     { id: "c_kd_l_m", label: "C + KD + L + M", parties: ["C", "KD", "L", "M"], color: "#278597", defaultOn: false },
     { id: "s_mp_c_kd", label: "S + MP + C + KD", parties: ["S", "MP", "C", "KD"], color: "#c2672d", defaultOn: false }
@@ -1146,9 +1169,30 @@
         denominator: "parliamentary_8",
         parties: parties,
         color: definition.color,
-        defaultOn: definition.defaultOn
+        defaultOn: definition.defaultOn,
+        complementOf: definition.complementOf || null
       };
     });
+  }
+
+  // The eight parliamentary parties share every simulated chamber's 349 seats
+  // and, renormalized over those eight, 100 % of the vote. So in every draw a
+  // bloc's seats are 349 minus the other parties' seats, and its vote share is
+  // 100 minus theirs, and its quantiles are the other side's mirrored:
+  // p05 = total - p95, p25 = total - p75, p50 = total - p50. That is an exact
+  // identity of the same joint draws, not a combination of marginals. (The
+  // archived histories round seat quantiles to whole seats, so a mirrored
+  // seat quantile can differ by one seat from one computed directly.)
+  function historyComplement(values, total) {
+    if (!values) return null;
+    var mirrored = {
+      p05: total - values.p95,
+      p25: total - values.p75,
+      p50: total - values.p50,
+      p75: total - values.p25,
+      p95: total - values.p05
+    };
+    return mirrored.p05 >= 0 ? mirrored : null;
   }
 
   // The party family is opt-in and fail-closed: an absent, malformed or
@@ -1230,6 +1274,16 @@
       if (!group) return;
       var vote = historyMetric(group, "vote");
       var seats = historyMetric(group, "seats");
+      if (vote || seats) normalizedGroups[definition.id] = { vote: vote, seats: seats };
+    });
+    // A bloc defined as the complement of a published coalition, and not
+    // published itself, is mirrored from it.
+    definitions.forEach(function (definition) {
+      if (!definition.complementOf || normalizedGroups[definition.id]) return;
+      var base = normalizedGroups[definition.complementOf];
+      if (!base) return;
+      var vote = historyComplement(base.vote, 100);
+      var seats = historyComplement(base.seats, CHAMBER);
       if (vote || seats) normalizedGroups[definition.id] = { vote: vote, seats: seats };
     });
     if (!Object.keys(normalizedGroups).length) return null;

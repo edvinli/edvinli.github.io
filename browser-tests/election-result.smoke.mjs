@@ -51,8 +51,8 @@ const CHAMBER = 349;
 const MONTHS = ['jan', 'feb', 'mars', 'apr', 'maj', 'juni',
   'juli', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const BLOCS = [
-  { id: 'red_green_center', parties: ['V', 'MP', 'S', 'C'] },
-  { id: 'tido', parties: ['L', 'KD', 'M', 'SD'] },
+  { id: 'v_s_mp', parties: ['S', 'V', 'MP'] },
+  { id: 'c_l_m_kd_sd', parties: ['C', 'L', 'M', 'KD', 'SD'] },
 ];
 
 let failures = 0;
