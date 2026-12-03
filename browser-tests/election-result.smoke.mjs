@@ -534,7 +534,7 @@ async function decided(viewport, name) {
       page.rows.map((row) => row.inside90), deltas.map((d) => d.inside90));
     const inside = deltas.filter((d) => d.inside90).length;
     check('the summary counts the 90 % hits', !page.summaryHidden &&
-      page.summary.includes(`90-procentiga intervall för ${inside} av ${PARTIES.length} partier`), page.summary);
+      page.summary.includes(`Inom 90 %-intervallet: ${inside} av ${PARTIES.length} partier`), page.summary);
     check('every row is spoken with its result and direction',
       page.rows.every((row) => /valresultat \d+,\d procent/.test(row.label) && /(högre|lägre|i nivå)/.test(row.label)));
     await checkMembers(browser);
@@ -649,8 +649,8 @@ async function nextElection(viewport, name) {
       equal('the result comparison follows technical disclosures and ends the page',
         page.order.at(-1), 'election-result-delta');
       check('vote and seat captions name the certified 2026 result baseline',
-        page.voteChangeCaption.includes('jämfört med valresultatet 2026') &&
-        page.seatChangeCaption.includes('jämfört med valresultatet 2026'),
+        page.voteChangeCaption.includes('mot valresultatet 2026') &&
+        page.seatChangeCaption.includes('mot valresultatet 2026'),
         [page.voteChangeCaption, page.seatChangeCaption]);
       equal('a delayed result lookup still draws every seat row with its 50/90 intervals and median',
         page.seatBands, {
@@ -731,8 +731,8 @@ async function resultNotYetAvailable() {
       const next = JSON.parse(await readFile(new URL('forecast.json', NEXT_GENERATION_DIR), 'utf8'));
       check('the election result remains available for its result panel', !page.resultHidden);
       check('a future-retrieved result does not become the forecast delta baseline',
-        !page.voteChangeCaption.includes('jämfört med valresultatet 2026') &&
-        !page.seatChangeCaption.includes('jämfört med valresultatet 2026'),
+        !page.voteChangeCaption.includes('mot valresultatet 2026') &&
+        !page.seatChangeCaption.includes('mot valresultatet 2026'),
         [page.voteChangeCaption, page.seatChangeCaption]);
       check('no unavailable published-prior values are replaced by the future result',
         next.change_since_prior.status !== 'AVAILABLE' &&

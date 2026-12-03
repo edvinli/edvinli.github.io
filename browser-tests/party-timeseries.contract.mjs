@@ -151,9 +151,9 @@ const checks = [
     /id="election-timeseries-parties"[^>]*hidden/.test(page)],
   ['the party denominator note exists and starts hidden',
     page.includes('id="election-timeseries-party-note"') &&
-    /valmanskåren/.test(page)],
+    /Röstandel av alla röster, övriga partier inräknade/.test(page)],
   ['the coalition note now says it is about coalitions',
-    /Koalitionernas röstandelar beräknas över de åtta riksdagspartierna/.test(page)],
+    /Koalitionernas röstandelar räknas över de åtta riksdagspartierna/.test(page)],
   ['the party denominator note appears only in party mode, and only for votes',
     source.includes('partyNote.hidden = !(parties && selectedMetric === "vote")')],
   ['the direct-navigation action exists and routes into the timeline',

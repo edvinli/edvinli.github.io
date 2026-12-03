@@ -93,10 +93,10 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
       <span class="election-timeseries__key-item" id="election-timeseries-key-current"><span class="election-timeseries__key-mark election-timeseries__key-mark--current" aria-hidden="true"></span>Senaste prognos</span>
       <span class="election-timeseries__key-item" id="election-timeseries-key-result" hidden><span class="election-timeseries__key-mark election-timeseries__key-mark--result" aria-hidden="true"></span><span id="election-timeseries-key-result-label">Valresultat</span></span>
     </p>
-    <p class="election-timeseries__note election-muted" id="election-timeseries-provenance-note">Linjen visar historiska rekonstruktioner med dagens modell. Rekonstruktionerna är gjorda i efterhand med ett opinionsunderlag byggt enbart på SwedishPolls, där varje datum bara använder mätningar som var publicerade då, och är därför inte äkta prospektiva prognoser. Koalitionernas röstandelar beräknas över de åtta riksdagspartierna.</p>
-    <p class="election-timeseries__note election-muted" id="election-timeseries-party-note" hidden>Ett partis röstandel är dess andel av hela valmanskåren, med övriga partier i nämnaren. Det är samma definition som valdagsprognosen och som 4&#160;%-spärren.</p>
-    <p class="election-timeseries__note election-muted" id="election-timeseries-dynamics-note">Före 24 maj 2026 använder modellen sin maximalt empiriskt understödda rörelsedel på 112 dagar, inte en modellering av hela den återstående tiden till valet.</p>
-    <p class="election-timeseries__note election-muted" id="election-timeseries-source-attribution">Opinionsunderlag: vår egen sammanvägning av mätningar från <a href="https://github.com/MansMeg/SwedishPolls" target="_blank" rel="noopener noreferrer">SwedishPolls</a>. Prognos och intervall: vår modell.</p>
+    <p class="election-timeseries__note election-muted" id="election-timeseries-provenance-note">Historiken är rekonstruerad i efterhand med dagens modell och bara de mätningar som fanns vid varje datum. Koalitionernas röstandelar räknas över de åtta riksdagspartierna.</p>
+    <p class="election-timeseries__note election-muted" id="election-timeseries-party-note" hidden>Röstandel av alla röster, övriga partier inräknade – samma mått som för 4&#160;%-spärren.</p>
+    <p class="election-timeseries__note election-muted" id="election-timeseries-dynamics-note">Mer än 112 dagar före ett val räknar modellen med högst 112 dagars opinionsrörelse.</p>
+    <p class="election-timeseries__note election-muted" id="election-timeseries-source-attribution">Mätningar: <a href="https://github.com/MansMeg/SwedishPolls" target="_blank" rel="noopener noreferrer">SwedishPolls</a>. Prognos: vår modell.</p>
   </section>
   <!-- The current forecast against the last certified result, party by
        party. Every number is read from forecast.json and results/<year>.json;
@@ -124,7 +124,7 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
       <p class="election-muted" id="election-blocs-intro">Sannolikheten att blocket får minst 175 av riksdagens 349 mandat.</p>
     </div>
     <div id="election-blocs-rows" class="eb-rows" role="list"></div>
-    <p class="eb-disclaimer" id="election-blocs-disclaimer">Sannolikheten avser att blockets partier tillsammans får minst 175 mandat – inte sannolikheten att de bildar regering. Ett block utan egen majoritet kan ändå hamna i regeringsställning.</p>
+    <p class="eb-disclaimer" id="election-blocs-disclaimer">Egen majoritet betyder minst 175 mandat – inte att blocket bildar regering.</p>
   </section>
   <section id="election-alternatives" class="election-panel" hidden>
     <div class="election-panel__head">
@@ -134,12 +134,12 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
     <div id="election-alternatives-rows" class="ea-rows" role="list"></div>
     <div id="election-alternatives-axis" class="ea-axis" aria-hidden="true"></div>
     <p class="election-legend-note election-muted ea-legend"><span class="election-key"><span class="election-key__mark election-key__mark--median" aria-hidden="true"></span>median</span><span class="election-key"><span class="election-key__mark election-key__mark--p50" aria-hidden="true"></span>50 % prognosintervall</span><span class="election-key"><span class="election-key__mark election-key__mark--p90" aria-hidden="true"></span>90 % prognosintervall</span><span class="election-key"><span class="election-key__mark election-key__mark--threshold" aria-hidden="true"></span>175 mandat = majoritet</span></p>
-    <p class="ea-disclaimer">Sannolikheten avser att partierna tillsammans får minst 175 mandat i valdagsprognosen – inte sannolikheten att de faktiskt bildar regering.</p>
+    <p class="ea-disclaimer">Chansen gäller minst 175 mandat – inte att partierna bildar regering.</p>
   </section>
   <section id="election-government-builder" class="election-panel" hidden>
     <div class="election-panel__head">
       <h2>Bygg din egen regering – enligt prognosen</h2>
-      <p class="election-muted">Dra partierna mellan Opposition och Regering och se sidornas mandat i prognosen för nästa val. Mandaten är medianer från simuleringarna, inte ett valresultat. Vill du utgå från hur det faktiskt blev finns samma verktyg under <a href="#valet-2026">Valet 2026</a>.</p>
+      <p class="election-muted">Dra partierna mellan Opposition och Regering. Mandaten är medianer från simuleringarna. Samma verktyg för valresultatet finns under Valet 2026.</p>
     </div>
     <div class="eg-builder">
       <div class="eg-presets" role="group" aria-labelledby="election-builder-presets-label">
@@ -196,7 +196,7 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
       </div>
     </div>
     <p id="election-government-announcement" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>
-    <p class="eg-builder__disclaimer">Det här visar sannolikheten att de valda regeringspartierna tillsammans får minst 175 mandat i valdagsprognosen – inte sannolikheten att de faktiskt bildar regering.</p>
+    <p class="eg-builder__disclaimer">Chansen gäller minst 175 mandat för regeringspartierna – inte att de bildar regering.</p>
   </section>
   <!-- Threshold triage, immediately before the full vote-share list: which
        parties the 4 % rule is actually deciding. Rendered only for parties the
@@ -209,7 +209,7 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
       <p class="election-muted" id="election-threshold-intro">Huvudregeln är 4&#160;% av rösterna i hela landet. Här visas partierna nära gränsen.</p>
     </div>
     <div id="election-threshold-rows" class="et-rows" role="list" aria-labelledby="election-threshold-title"></div>
-    <p class="et-note election-muted" id="election-threshold-discontinuity">Spärren gör utfallet hoppigt: några tiondelar åt endera hållet är skillnaden mellan noll mandat och ett tjugotal. Osäkerheten i röstandelen blir därför inte en jämn osäkerhet i mandat.</p>
+    <p class="et-note election-muted" id="election-threshold-discontinuity">Spärren gör mandaten hoppiga: några tiondelar kan skilja noll mandat från ett tjugotal.</p>
     <p class="et-note election-muted" id="election-threshold-zero-seats" hidden></p>
     <!-- The 4 % rule is the main rule, not the only one: a party with at least
          12 % in a single constituency takes part in that constituency's fixed
@@ -217,7 +217,7 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
          exception is stated rather than left to imply that 4 % is absolute.
          No probability is attached to it: the publication carries the local
          exception in a field of its own, and this page does not speak for it. -->
-    <p class="et-note election-muted" id="election-threshold-exception">Undantag: ett parti med minst 12&#160;% av rösterna i en enskild valkrets deltar i fördelningen av den valkretsens fasta mandat, även utan 4&#160;% i hela landet. Sannolikheten i tabellen gäller huvudregeln.</p>
+    <p class="et-note election-muted" id="election-threshold-exception">Undantag: minst 12&#160;% i en valkrets ger del i valkretsens fasta mandat, även under 4&#160;% i hela landet. Tabellen gäller huvudregeln.</p>
   </section>
   <!-- One section for the forecast per party, Röstandel or Mandat. The seat
        view keeps the id election-seats (now a container, not a section): the
@@ -227,8 +227,8 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
   <section id="election-headline" class="election-panel election-parties" hidden aria-labelledby="election-headline-title">
     <div class="election-panel__head">
       <h2 id="election-headline-title">Opinionsläget</h2>
-      <p class="election-muted">Modellens bästa skattning av partiernas stöd: median med 50- och 90-procentigt prognosintervall för valdagen (inte konfidensintervall). Tryck på ett parti för detaljer.</p>
-      <p class="election-muted" id="election-seats-intro">Mandat: 175 av 349 ger majoritet. Medianerna och förändringarna beräknas var för sig och summerar därför inte till 349 respektive 0.</p>
+      <p class="election-muted">Median med 50- och 90-procentigt prognosintervall för valdagen. Tryck på ett parti för detaljer.</p>
+      <p class="election-muted" id="election-seats-intro">175 av 349 mandat ger majoritet. Medianerna och förändringarna räknas var för sig och summerar inte till 349 respektive 0.</p>
       <p class="election-muted" id="election-vote-change-note" hidden></p>
       <p class="election-muted" id="election-seat-change-note" hidden></p>
     </div>
@@ -237,7 +237,6 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
         <button type="button" class="election-timeseries__control" id="election-parties-mode-vote" data-party-view="vote" aria-pressed="true" aria-controls="election-vote-view">Röstandel</button>
         <button type="button" class="election-timeseries__control" id="election-parties-mode-seats" data-party-view="seats" aria-pressed="false" aria-controls="election-seats" hidden>Mandat</button>
       </div>
-      <p class="election-parties__horizon" id="election-parties-horizon" hidden></p>
     </div>
     <div id="election-vote-view" class="election-parties__view">
       <div class="ev-colhead" id="election-vote-colhead" aria-hidden="true" hidden><span class="ev-colhead__thr">Chans att nå 4&#160;%</span></div>
@@ -259,8 +258,8 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
        of the page. -->
   <section id="election-geography" class="election-panel election-geography" hidden aria-labelledby="election-geography-title">
     <div class="election-panel__head">
-      <h2 id="election-geography-title">Modellprognos: röstandel per valkrets</h2>
-      <p class="election-muted" id="election-geography-intro">Partiets röstandel i varje valkrets i simuleringarna: median, 50- och 90-procentigt prognosintervall. Valkretsarna följer det geografiska mönstret från förra valet, anpassat till varje simulerat riksresultat. Kartan fördelar alltså riksprognosen; den bygger inte på lokala opinionsmätningar.</p>
+      <h2 id="election-geography-title">Prognos per valkrets</h2>
+      <p class="election-muted" id="election-geography-intro">Riksprognosen fördelad på valkretsarna efter mönstret från förra valet – inga lokala mätningar. Median med 50- och 90-procentigt intervall.</p>
     </div>
     <div class="egeo-controls">
       <div class="egeo-toggle egeo-parties" id="election-geography-parties" role="group" aria-label="Parti på kartan"></div>

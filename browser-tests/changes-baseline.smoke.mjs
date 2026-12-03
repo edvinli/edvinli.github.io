@@ -267,13 +267,13 @@ const inlineDeltaSpoken = (change, kind = VOTE) => deltaDirection(change, kind) 
 const FLOOR_LABEL = { 'i procentenheter': '0,05 procentenheter', 'i mandat': 'ett halvt mandat' };
 
 const changeNote = (baseline, unit) =>
-  `Efter varje median visas förändringen ${unit} jämfört med ${baselineLabel(baseline)}. ` +
-  `En punkt betyder ingen tydlig förändring: mindre än ${FLOOR_LABEL[unit]}.`;
+  `Pilarna visar förändringen ${unit} mot ${baselineLabel(baseline)}. ` +
+  `En punkt: mindre än ${FLOOR_LABEL[unit]}.`;
 
 // The seat medians are taken separately, so neither the levels nor the changes
 // add up -- which is why this sentence has to sit with the seat column.
 const SEATS_NON_ADDITIVITY =
-  'Medianerna och förändringarna beräknas var för sig och summerar därför inte till 349 respektive 0.';
+  'Medianerna och förändringarna räknas var för sig och summerar inte till 349 respektive 0.';
 
 // A chip must never make its row taller than a row with no number to show.
 // Stated as "the tallest unmoved row is no taller than the shortest moved

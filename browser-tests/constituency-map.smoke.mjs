@@ -202,7 +202,7 @@ try {
     }
     equal('a larger median is never drawn lighter', inversions, []);
     check('the heading says it is the model\'s prediction',
-      panel.heading.startsWith('Modellprognos'), panel.heading);
+      panel.heading.startsWith('Prognos'), panel.heading);
     const low = Math.floor(median(ordered[0], opening));
     const high = Math.max(low + 2, Math.ceil(median(ordered.at(-1), opening)));
     equal('the legend spans the whole-percent range of the medians',

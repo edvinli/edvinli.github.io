@@ -323,7 +323,7 @@ async function live() {
       page.intro.includes('175') && page.intro.includes('349'), page.intro);
     check('and says this is not a probability of forming a government',
       /minst 175 mandat/.test(page.disclaimer) &&
-      /inte sannolikheten att de bildar regering/.test(page.disclaimer),
+      /inte att blocket bildar regering/.test(page.disclaimer),
       page.disclaimer);
     check('no copy claims a bloc will govern',
       !/bildar regering\./.test(page.intro) &&
@@ -540,7 +540,7 @@ async function mobile() {
       blocs.map((bloc) => [headlineProbability(bloc.probability),
         `${bloc.median} mandat`, `${bloc.low}–${bloc.high} mandat`]));
     check('the majority wording survives too',
-      /inte sannolikheten att de bildar regering/.test(page.disclaimer), page.disclaimer);
+      /inte att blocket bildar regering/.test(page.disclaimer), page.disclaimer);
     equal('mobile opens on the whole history too',
       page.rangePressed, ['full:true', 'short:false']);
     check('the mobile page has no horizontal overflow', page.overflow <= 0, page.overflow);

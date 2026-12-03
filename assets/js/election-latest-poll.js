@@ -147,7 +147,7 @@
       "<caption class=\"visually-hidden\">De tre senast publicerade opinionsmätningarna</caption>" +
       "<thead><tr><th scope=\"col\">Institut</th><th scope=\"col\">Publicerad</th><th scope=\"col\">Fältperiod</th><th scope=\"col\">n</th>" + partyHeaders + "</tr></thead>" +
       "<tbody>" + rows + "</tbody></table></div>" +
-      "<p class=\"election-latest-poll__note election-muted\">De tre senast publicerade enskilda opinionsmätningarna, inte modellens prognos.</p>";
+      "<p class=\"election-latest-poll__note election-muted\">De tre senaste mätningarna – inte prognosen.</p>";
     host.hidden = false;
   }
 

@@ -1055,11 +1055,11 @@ function assertStructure(view, history, publication) {
     /rekonstru|omräkn|återskap/i.test(view.section?.text || '') &&
     /åtta riksdagspartier|normaliser|swedishpolls/i.test(view.section?.text || ''), view.section?.text);
   check('the chart copy distinguishes our simulation from its SwedishPolls input',
-    /vår(?:a)? (?:simulerade |modell)?(?:val)?prognos|vår simulering|våra modellsimuleringar/i.test(view.section?.text || '') &&
-    /Opinionsunderlag:[^.]*SwedishPolls/i.test(view.section?.text || ''),
+    /vår(?:a)? (?:simulerade |modell)?(?:val)?prognos|vår simulering|våra modellsimuleringar|Prognos: vår modell/i.test(view.section?.text || '') &&
+    /Mätningar:[^.]*SwedishPolls/i.test(view.section?.text || ''),
   view.section?.text);
   check('the page explains actual and dynamics horizons',
-    /faktisk.*tid|faktiska.*dag|horizon|rörelsedel|dynamik/i.test(view.section?.text || '') &&
+    /faktisk.*tid|faktiska.*dag|horizon|rörelsedel|opinionsrörelse|dynamik/i.test(view.section?.text || '') &&
     /112/.test(view.section?.text || ''), view.section?.text);
 }
 

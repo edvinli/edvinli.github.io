@@ -245,11 +245,11 @@ async function joined(viewport, name) {
       live.polls.map((poll) => poll.publication_date));
     const archivedYears = years(archives);
     check('the intro names every election',
-      chart.intro.startsWith(`Till vänster prognoserna inför valen ${archivedYears.slice(0, -1).join(', ')} och ${archivedYears.at(-1)}`) &&
+      chart.intro.startsWith(`Prognoser inför valen ${archivedYears.slice(0, -1).join(', ')} och ${archivedYears.at(-1)}`) &&
       chart.intro.includes(`inför valet ${live.election_date.slice(0, 4)}`) &&
       chart.intro.includes('Romberna på valdagarna visar valresultaten'), chart.intro);
     check('the intro says when the first cycle starts',
-      chart.intro.includes(`inför valet ${archivedYears[0]} börjar den i januari 2007`), chart.intro);
+      chart.intro.includes('(från januari 2007)'), chart.intro);
     check('the dynamics note dates the 112-day cap for the live election',
       chart.dynamics.includes(`före ${swedishDay(offset(live.election_date, -112))}`), chart.dynamics);
     equal('the since-the-election range is offered',
