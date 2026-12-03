@@ -3444,7 +3444,9 @@
       pinnedSelection = Boolean(persistent);
       renderSelection(point);
       renderDetail(point);
-      if (event && event.preventDefault && persistent) event.preventDefault();
+      // A touch that starts while the page is still scrolling arrives with
+      // cancelable=false; cancelling it then only logs an intervention.
+      if (event && event.preventDefault && persistent && event.cancelable !== false) event.preventDefault();
     }
 
     function hideInspection() {
