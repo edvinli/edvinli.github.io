@@ -88,6 +88,25 @@ const readCopy = (browser) => browser.evaluate(() => {
   };
 });
 
+// The seat axis labels, as drawn: none may touch its neighbour, 175 is always
+// one of them, and there are enough to read the scale.
+const readAxis = (browser) => browser.evaluate(() => {
+  const labels = Array.from(document.querySelectorAll('#election-government-histogram-svg .egh-axis__label'))
+    .map((node) => {
+      const box = node.getBoundingClientRect();
+      return { text: node.textContent.trim(), left: box.left, right: box.right };
+    }).sort((a, b) => a.left - b.left);
+  const overlaps = labels.slice(1).filter((label, index) => label.left < labels[index].right + 2)
+    .map((label, index) => `${labels[index].text}|${label.text}`);
+  return { texts: labels.map((label) => label.text), overlaps };
+});
+
+function checkAxis(where, axis) {
+  equal(`${where}: no two seat-axis labels overlap`, axis.overlaps, []);
+  check(`${where}: 175 is labelled`, axis.texts.includes('175'), axis.texts);
+  check(`${where}: the axis has at least three labels`, axis.texts.length >= 3, axis.texts);
+}
+
 async function focusBuilder(browser) {
   await browser.evaluate(() => {
     // Centring the whole section can leave the bars themselves outside the
@@ -211,6 +230,7 @@ async function desktop() {
       reached.targetVisible && reached.scrollY > 0 && reached.targetTop > -80 && reached.targetTop < 140,
       reached);
 
+    checkAxis('desktop', await readAxis(browser));
     check('the threshold label has no forced textLength', copy.threshold?.textLength === null, copy.threshold);
     check('the threshold label has no forced lengthAdjust', copy.threshold?.lengthAdjust === null, copy.threshold);
     equal('the threshold label is middle anchored', copy.threshold?.textAnchor, 'middle');
@@ -233,6 +253,7 @@ async function mobile() {
     for (const party of ['S', 'V', 'MP']) check(`${party} selects on mobile`, await dragParty(browser, party));
     const copy = await readCopy(browser);
     check('the mobile summary link is visible', copy.linkHref === HISTOGRAM_LINK, copy);
+    checkAxis('mobile', await readAxis(browser));
     check('the mobile threshold label has no forced textLength', copy.threshold?.textLength === null, copy.threshold);
     check('the mobile threshold label has no forced lengthAdjust', copy.threshold?.lengthAdjust === null, copy.threshold);
     check('the mobile threshold background wraps natural text width with padding',
@@ -245,6 +266,24 @@ async function mobile() {
   } finally {
     await browser.close();
     await server.close();
+  }
+}
+
+// A wide distribution (the current publication's S + V + MP spans about 110
+// seats) is where a fixed five-seat step crowded the axis: check it at both
+// widths against whatever is current.
+async function wideAxis() {
+  for (const [name, viewport, coarse] of [['desktop', DESKTOP, false], ['mobile', MOBILE, true]]) {
+    console.log(`\nseat axis on the current publication (${name})`);
+    const { server, browser } = await open(viewport, null, coarse);
+    try {
+      for (const party of ['S', 'V', 'MP']) check(`${party} selects (${name}, current)`, await dragParty(browser, party));
+      await settle(300);
+      checkAxis(`${name}, current`, await readAxis(browser));
+    } finally {
+      await browser.close();
+      await server.close();
+    }
   }
 }
 
@@ -263,6 +302,7 @@ const TARGET_POINTER = await pointerFor(SITE, TARGET_GENERATION);
 await sourceGuard();
 await desktop();
 await mobile();
+await wideAxis();
 console.log(`\n${checks - failures}/${checks} checks passed`);
 if (failures) {
   console.log('FAIL');

@@ -5494,19 +5494,20 @@
       x1: plot.left, y1: plot.bottom, x2: plot.right, y2: plot.bottom,
       class: "egh-axis__line", "aria-hidden": "true"
     }));
-    var tickStart = Math.ceil(domainStart / 5) * 5;
-    var tickEnd = Math.floor(domainEnd / 5) * 5;
-    var axisValues = [];
-    for (var tick = tickStart; tick <= tickEnd; tick += 5) axisValues.push(tick);
-    axisValues.push(MAJORITY);
-    // The padded domain gives the bars breathing room.  Only add an edge
-    // label when it is not within five seats of a regular five-seat tick;
-    // this prevents 162/165-style collisions on a phone-width SVG.
-    if (!axisValues.some(function (value) { return Math.abs(value - domainStart) <= 5; })) {
-      axisValues.push(domainStart);
-    }
-    if (!axisValues.some(function (value) { return Math.abs(value - domainEnd) <= 5; })) {
-      axisValues.push(domainEnd);
+    // Labels are sized in SVG units (16 on wide screens, 26 on phones, where
+    // the figure scales down), so the spacing they need is fixed in the same
+    // units: room for a three-digit label at the phone size plus a gap. The
+    // step is the smallest round number of seats that gives that room on this
+    // domain -- every 5 seats for a narrow distribution, every 20 or 25 for a
+    // wide one -- instead of a fixed 5 that crowded 25 labels into the axis.
+    var labelRoom = 64;
+    var tickStep = [5, 10, 20, 25, 50, 100].filter(function (step) {
+      return step * binWidth >= labelRoom;
+    })[0] || 100;
+    var axisValues = [MAJORITY];
+    for (var tick = Math.ceil(domainStart / tickStep) * tickStep; tick <= domainEnd; tick += tickStep) {
+      // 175 is always labelled; a regular tick too close to it gives way.
+      if (Math.abs(tick - MAJORITY) * binWidth >= labelRoom) axisValues.push(tick);
     }
     axisValues.sort(function (a, b) { return a - b; });
     axisValues.filter(function (value, index, values) {
