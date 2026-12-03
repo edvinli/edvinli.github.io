@@ -422,14 +422,27 @@ async function rest() {
     const detailLink = await browser.evaluate(() => document.querySelector('#rv-vote-detail .rv-vote-detail__chamber')?.getAttribute('href'));
     equal('the vote detail links to the chamber too', detailLink, page(links[0][0]));
     const chamberSummary = await readJson(SITE, DATA, sessionOf(chamberRm).files.summary.path);
+    // The session's blocs come from the data: until a statsministeromröstning
+    // has fixed them the chip is disabled and a click does nothing; once they
+    // exist a click turns it on. Turn it off again so the next steps start
+    // unfiltered.
+    const hasBlocs = Boolean(chamberSummary.blocs);
     const crossState = await browser.evaluate(() => {
       const c = document.querySelector('#rv-chips [data-chip="cross"]');
       c.click();
       return { hidden: c.hidden, disabled: c.disabled, pressed: c.getAttribute('aria-pressed') };
     });
-    equal('the cross-bloc chip is disabled (and not pressed) when the summary has no blocs',
-      crossState,
-      { hidden: false, disabled: !chamberSummary.blocs, pressed: 'false' });
+    equal(hasBlocs
+      ? 'the cross-bloc chip is enabled and turns on when the summary has blocs'
+      : 'the cross-bloc chip is disabled (and not pressed) when the summary has no blocs',
+    crossState,
+    { hidden: false, disabled: !hasBlocs, pressed: hasBlocs ? 'true' : 'false' });
+    if (crossState.pressed === 'true') {
+      await browser.evaluate(() => document.querySelector('#rv-chips [data-chip="cross"]').click());
+      await settle(300);
+      const off = await browser.evaluate(() => document.querySelector('#rv-chips [data-chip="cross"]').getAttribute('aria-pressed'));
+      equal('a second click turns the cross-bloc chip off', off, 'false');
+    }
     await browser.evaluate((key) => {
       const select = document.getElementById('rv-scope');
       select.value = key;
