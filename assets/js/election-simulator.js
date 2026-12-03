@@ -5402,17 +5402,25 @@
     defs.appendChild(pattern);
     svg.appendChild(defs);
 
+    // Round steps on the share axis (0, 1, 2, 3, 4, 5 % rather than fractions
+    // of the tallest bar): the smallest round step that covers the tallest
+    // bar in at most five intervals, and the bars scaled to the top tick.
+    var peakShare = total > 0 ? 100 * peak / total : 0;
+    var shareStep = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 50].filter(function (step) {
+      return peakShare <= step * 5;
+    })[0] || 25;
+    var shareTop = Math.max(shareStep, Math.ceil(peakShare / shareStep - 1e-9) * shareStep);
+    var shareDigits = shareStep < 1 ? 1 : 0;
     var grid = svgNode("g", { class: "egh-grid", "aria-hidden": "true" });
-    [0, 0.25, 0.5, 0.75, 1].forEach(function (fraction) {
-      var y = plot.bottom - plot.height * fraction;
-      var label = format((peak > 0 ? (peak * fraction / total) * 100 : 0), 1) + NBSP + "%";
+    for (var share = 0; share <= shareTop + 1e-9; share += shareStep) {
+      var y = plot.bottom - plot.height * (share / shareTop);
       grid.appendChild(svgNode("line", {
         x1: plot.left, y1: y, x2: plot.right, y2: y, class: "egh-grid__line"
       }));
       grid.appendChild(svgNode("text", {
         x: plot.left - 8, y: y + 4, class: "egh-axis__tick", "text-anchor": "end"
-      }, label));
-    });
+      }, format(share, shareDigits) + NBSP + "%"));
+    }
     svg.appendChild(grid);
 
     var majorityWidth = Math.max(0, plot.right - thresholdX);
@@ -5433,7 +5441,7 @@
     counts.forEach(function (count, index) {
       var seat = minSeats + index;
       var reachesMajority = seat >= MAJORITY;
-      var height = peak > 0 ? (count / peak) * plot.height : 0;
+      var height = total > 0 ? (100 * count / total / shareTop) * plot.height : 0;
       var x = plot.left + (seat - domainStart) * binWidth;
       var gap = Math.min(0.35, binWidth * 0.12);
       var bin = svgNode("g", {
