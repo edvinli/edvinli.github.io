@@ -32,21 +32,22 @@ const VERSIONS = 'files/election-simulator/versions';
 // latest sync happened to publish rather than the generation under test.
 const PINNED_HISTORY = new URL('./fixtures/history/20260906T081926Z-92521273.json', import.meta.url);
 
-// The live publication: an ordinary pair of probabilities that round to whole
-// percent, and an election seven days from the latest published forecast, so
-// it is also the generation the 30-day default is written for.
+// The live publication of the 2026 final week: an election seven days from
+// the latest published forecast, so it is also the generation the 30-day
+// default was written for. Its S + V + MP / C + L + M + KD + SD pair is
+// 0.00504 / 0.99496, so its headlines are the two bounds.
 const LIVE_GENERATION = '20260906T081926Z-92521273';
 
-// Both extremes in one publication: 0.99714 and 0.00286. Printed as bounds,
+// Both extremes in one publication: 0.00825 and 0.99175. Printed as bounds,
 // because a headline "100 %" or "0 %" would claim a certainty the simulation
 // does not carry.
-const EXTREME_GENERATION = '20260827T205828Z-e6c6ee97';
+const EXTREME_GENERATION = '20260903T110151Z-68041c74';
 
 // The boundary case, and the reason the bound test has to read the exact
-// published value rather than the rounded one: 0.98945 rounds *up* to 99 % and
-// must not become ">99 %", while 0.01055 rounds *down* to 1 % and must not
+// published value rather than the rounded one: 0.98505 rounds *up* to 99 % and
+// must not become ">99 %", while 0.01495 rounds *down* to 1 % and must not
 // become "<1 %".
-const BOUNDARY_GENERATION = '20260903T110151Z-68041c74';
+const BOUNDARY_GENERATION = '20260902T102355Z-76c9c74d';
 
 const NBSP = ' ';
 const MONTHS = ['jan', 'feb', 'mars', 'apr', 'maj', 'juni',
@@ -94,14 +95,26 @@ const swedishDay = (iso) => {
 
 // The two blocs the chart draws by default, in the order the page lists them.
 const BLOCS = [
-  { id: 'red_green_center', label: 'V + MP + S + C', parties: ['V', 'MP', 'S', 'C'] },
-  { id: 'tido', label: 'L + KD + M + SD', parties: ['L', 'KD', 'M', 'SD'] },
+  { id: 'v_s_mp', label: 'S + V + MP', parties: ['S', 'V', 'MP'] },
+  { id: 'c_l_m_kd_sd', label: 'C + L + M + KD + SD', parties: ['C', 'L', 'M', 'KD', 'SD'] },
 ];
 
+const sameSet = (left, right) => left.length === right.length &&
+  [...left].sort().every((party, index) => party === [...right].sort()[index]);
+
+// A named group if the publication has one with the same parties, otherwise
+// the entry of the joint coalition table -- the same lookup as the page.
+function publishedGroup(groupsJson, bloc) {
+  const named = groupsJson.groups?.[bloc.id];
+  if (named && sameSet(named.parties, bloc.parties)) return named;
+  return Object.values(groupsJson.coalition_builder?.coalitions || {})
+    .find((entry) => sameSet(entry.parties, bloc.parties));
+}
+
 async function publishedBlocs(generation) {
-  const groups = (await readJson(SITE, VERSIONS, generation, 'groups.json')).groups;
+  const groupsJson = await readJson(SITE, VERSIONS, generation, 'groups.json');
   return BLOCS.map((bloc) => {
-    const published = groups[bloc.id];
+    const published = publishedGroup(groupsJson, bloc);
     return {
       ...bloc,
       probability: published.prob_majority,
@@ -261,10 +274,10 @@ async function live() {
     / 86400000);
   check('the pinned artifact is inside the final week', daysLeft >= 0 && daysLeft <= 7,
     { latestPoint, election: history.election_date, daysLeft });
-  check('both blocs round to an ordinary whole percent here',
+  check('both blocs are at a bound here, so the tiles print "<1 %" and ">99 %"',
     blocs.every((bloc) => {
       const pct = bloc.probability * 100;
-      return pct >= 1 && pct <= 99;
+      return (pct > 0 && pct < 1) || (pct > 99 && pct < 100);
     }), blocs.map((bloc) => bloc.probability));
 
   const { server, browser } = await open(DESKTOP, { pointer: await pointerFor(SITE, LIVE_GENERATION) });
@@ -294,8 +307,8 @@ async function live() {
         bloc: tile.bloc, name: tile.name, probability: tile.probability,
         median: tile.median, interval: tile.interval, exact: tile.exact,
       })), blocs.map(expectedTile));
-    check('the headline is a whole percent, with no decimal',
-      page.tiles.every((tile) => /^\d+ %$/.test(tile.probability)),
+    check('the headline is a whole percent or a bound, with no decimal',
+      page.tiles.every((tile) => /^[<>]?\d+ %$/.test(tile.probability)),
       page.tiles.map((tile) => tile.probability));
 
     // The rounded figure is a presentation choice; the payload is the record.
@@ -344,8 +357,8 @@ async function live() {
     // --- nothing was recomputed ---
     check('the panel prints what groups.json already published',
       blocs.every((bloc) =>
-        groups.groups[bloc.id].prob_majority === bloc.probability &&
-        groups.groups[bloc.id].median_seats === bloc.median), blocs);
+        publishedGroup(groups, bloc).prob_majority === bloc.probability &&
+        publishedGroup(groups, bloc).median_seats === bloc.median), blocs);
 
     // --- the chart's opening range ---
     equal('even in the final week the chart opens on the whole history',
@@ -433,7 +446,7 @@ async function extremes() {
       page.tiles.map((tile) => tile.probability), blocs.map((bloc) => headlineProbability(bloc.probability)));
     equal('the documented extremes are the two bounds',
       blocs.map((bloc) => headlineProbability(bloc.probability)),
-      [`>99${NBSP}%`, `<1${NBSP}%`]);
+      [`<1${NBSP}%`, `>99${NBSP}%`]);
     check('no tile claims certainty in either direction',
       page.tiles.every((tile) =>
         tile.probability !== `100${NBSP}%` && tile.probability !== `0${NBSP}%`),
@@ -469,7 +482,7 @@ async function boundary() {
     await assertServedGeneration(browser, BOUNDARY_GENERATION);
     const page = await readPage(browser);
     equal('a value inside the bound prints as a whole percent',
-      page.tiles.map((tile) => tile.probability), [`99${NBSP}%`, `1${NBSP}%`]);
+      page.tiles.map((tile) => tile.probability), [`1${NBSP}%`, `99${NBSP}%`]);
     check('rounding up to 99 does not become a bound',
       !page.tiles.some((tile) => tile.probability.startsWith('>')),
       page.tiles.map((tile) => tile.probability));

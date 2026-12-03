@@ -50,8 +50,8 @@ const NBSP = '\u00a0';
 // the same names against the same published order.
 const PRESETS = [
   ['S', 'V', 'MP'],
+  ['C', 'L', 'M', 'KD', 'SD'],
   ['S', 'C', 'MP'],
-  ['S', 'C', 'MP', 'V'],
   ['S', 'KD', 'C', 'MP'],
   ['SD', 'L', 'M', 'KD'],
   ['S', 'M', 'C'],

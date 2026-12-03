@@ -560,8 +560,9 @@ async function runViewport(viewport, site) {
     equal('the chart reports coalition mode', state.viewMode, 'coalitions');
     check('the coalition selector is the visible one', state.coalitionHostVisible && !state.partyHostVisible);
     check('the party denominator note is hidden in coalition mode', !state.partyNoteVisible);
+    // S + V + MP is published; C + L + M + KD + SD is its mirrored complement.
     check('the two default coalitions are drawn', state.seriesDefinitions.length === 2 &&
-      state.seriesDefinitions.every((id) => id in (history.coalitions || {})),
+      state.seriesDefinitions.every((id) => id in (history.coalitions || {}) || id === 'c_l_m_kd_sd'),
     state.seriesDefinitions);
     check('no party series leaks into coalition mode',
       state.seriesDefinitions.every((id) => !PARTY_ORDER.includes(id)) &&
