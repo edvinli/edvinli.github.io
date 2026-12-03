@@ -17,10 +17,11 @@
 // beside it was measured from the polling date, which on a stale-input
 // generation did not reach the published election day at all.
 //
-// It also owns the change chip, which is where those changes are now read:
-// beside the vote medians and beside the seat medians, instead of in a
-// separate table three screens away. One renderer, one noise floor, one
-// resolved baseline named once per section.
+// It also owns where those changes are read. They used to be chips beside the
+// medians; since "Opinionsläget" merged the vote and seat sections they are in
+// each party's detail (vote share and seats) and in every row's aria-label,
+// while the rows themselves stay free of numbers other than the median. One
+// noise floor, one resolved baseline named once for the section.
 //
 // Every expectation is derived from the pinned generation's own artifacts on
 // disk, so a transcription slip fails here rather than being asserted into
@@ -249,11 +250,12 @@ const SEAT = { floor: 0.5, digits: 0, unit: 'mandat' };
 const deltaDirection = (change, kind = VOTE) =>
   Math.abs(change) < kind.floor ? 'flat' : (change > 0 ? 'up' : 'down');
 
-// The chip: digits matching the level it sits beside, and no number at all
-// below the noise floor, where a rounded "+0,0" or "0" would look like a
-// measurement the publication does not claim.
-const inlineDeltaValue = (change, kind = VOTE) => deltaDirection(change, kind) === 'flat'
-  ? '' : `${change > 0 ? '+' : ''}${change.toFixed(kind.digits).replace('.', ',')}`;
+// The printed change: digits matching the level, the unit written out, and no
+// number at all below the noise floor, where a rounded "+0,0" or "0" would look
+// like a measurement the publication does not claim.
+const detailValue = (change, kind = VOTE) => deltaDirection(change, kind) === 'flat'
+  ? 'ingen tydlig förändring'
+  : `${change > 0 ? '+' : ''}${change.toFixed(kind.digits).replace('.', ',')} ${kind.unit}`;
 
 const inlineDeltaSpoken = (change, kind = VOTE) => deltaDirection(change, kind) === 'flat'
   ? 'ingen tydlig förändring sedan jämförelseprognosen'
@@ -261,34 +263,18 @@ const inlineDeltaSpoken = (change, kind = VOTE) => deltaDirection(change, kind) 
     `${Math.abs(change).toFixed(kind.digits).replace('.', ',')} ${kind.unit} ` +
     'sedan jämförelseprognosen';
 
-// The floor is stated in the caption, per section, from the same number the
-// chip applies -- so a dot beside a median can be told from a median that
-// genuinely did not move.
-const FLOOR_LABEL = { 'i procentenheter': '0,05 procentenheter', 'i mandat': 'ett halvt mandat' };
-
-const changeNote = (baseline, unit) =>
-  `Efter varje median visas förändringen ${unit} jämfört med ${baselineLabel(baseline)}. ` +
-  `En punkt betyder ingen tydlig förändring: mindre än ${FLOOR_LABEL[unit]}.`;
+// The floor is stated in the caption from the same numbers the details apply,
+// so "ingen tydlig förändring" can be told from a median that genuinely did
+// not move. One caption speaks for both views.
+const changeNote = (baseline) =>
+  `Varje partis detaljer visar förändringen i procentenheter och mandat jämfört med ${baselineLabel(baseline)}. ` +
+  'Ingen tydlig förändring betyder mindre än 0,05 procentenheter respektive ett halvt mandat.';
 
 // The seat medians are taken separately, so neither the levels nor the changes
 // add up -- which is why this sentence has to sit with the seat column.
 const SEATS_NON_ADDITIVITY =
   'Medianerna och förändringarna beräknas var för sig och summerar därför inte till 349 respektive 0.';
 
-// A chip must never make its row taller than a row with no number to show.
-// Stated as "the tallest unmoved row is no taller than the shortest moved
-// one", which is exactly the regression -- a chip that wraps inside the narrow
-// median column -- while tolerating a row that is tall for an unrelated
-// reason, such as Övr.'s wrapping "gäller inte" threshold label.
-function chipCostsNoHeight(rows) {
-  const heights = (direction) => rows
-    .filter((row) => (direction === 'flat') === (row.chipDirection === 'flat'))
-    .map((row) => row.rowHeight);
-  const flat = heights('flat');
-  const moved = heights('moved');
-  if (flat.length === 0 || moved.length === 0) return null;
-  return Math.max(...flat) <= Math.min(...moved);
-}
 
 // --- the page --------------------------------------------------------------
 
@@ -320,31 +306,26 @@ const readProvenance = (browser) => browser.evaluate(() => {
   const ageNode = document.getElementById('election-hero-updated-age');
   const freshness = document.getElementById('election-hero-poll-freshness');
 
-  // One reader for both row kinds: the chip is the same rendering in both, and
-  // the assertions differ only in the published field it comes from.
-  const readRows = (rowSelector, abbrSelector, medianSelector) =>
-    Array.from(document.querySelectorAll(rowSelector)).map((row) => {
-      const median = row.querySelector(medianSelector);
-      const chip = row.querySelector('.ed-delta');
-      const value = chip ? chip.querySelector('.ed-delta__value') : null;
-      const medianBox = median.getBoundingClientRect();
-      const chipBox = chip ? chip.getBoundingClientRect() : null;
-      return {
-        party: flat(row.querySelector(abbrSelector).textContent),
-        hasChip: Boolean(chip),
-        chipValue: value ? flat(value.textContent) : '',
-        chipGlyph: chip ? flat(chip.querySelector('.ed-delta__glyph').textContent) : null,
-        chipDirection: chip
-          ? (chip.className.match(/ed-delta--([a-z]+)/) || [])[1] || null : null,
-        chipHidden: chip ? chip.getAttribute('aria-hidden') : null,
-        chipDisplay: chip ? getComputedStyle(chip).display : null,
-        // Stacked when the chip starts below the median's box, beside it when
-        // the two share a line.
-        stacked: chipBox ? chipBox.top >= medianBox.bottom - 1 : null,
-        label: row.getAttribute('aria-label'),
-        rowHeight: Math.round(row.getBoundingClientRect().height),
-      };
-    });
+  // Vote rows carry both changes in their detail; seat rows speak theirs in
+  // the aria-label. Neither row prints a change chip any more.
+  const detailText = (row, kind) => {
+    const node = row.querySelector(`[data-detail-change="${kind}"] dd`);
+    return node ? flat(node.textContent) : null;
+  };
+  const voteRowsOf = () => Array.from(document.querySelectorAll('#election-party-cards .ev-row'))
+    .map((row) => ({
+      party: flat(row.querySelector('.ev-abbr').textContent),
+      hasChip: Boolean(row.querySelector('.ed-delta')),
+      change: detailText(row, 'vote'),
+      seatChange: detailText(row, 'seats'),
+      label: row.querySelector('.ev-head').getAttribute('aria-label'),
+    }));
+  const seatRowsOf = () => Array.from(document.querySelectorAll('#election-seat-bars .es-row'))
+    .map((row) => ({
+      party: flat(row.querySelector('.es-abbr').textContent),
+      hasChip: Boolean(row.querySelector('.ed-delta')),
+      label: row.getAttribute('aria-label'),
+    }));
 
   const voteNote = document.getElementById('election-vote-change-note');
   const seatNote = document.getElementById('election-seat-change-note');
@@ -374,12 +355,12 @@ const readProvenance = (browser) => browser.evaluate(() => {
 
     voteNoteHidden: voteNote ? voteNote.hidden : null,
     voteNoteText: voteNote ? flat(voteNote.textContent) : null,
-    voteRows: readRows('#election-party-cards .ev-head', '.ev-abbr', '.ev-median__value'),
+    voteRows: voteRowsOf(),
 
     seatsIntro: text('#election-seats-intro'),
     seatNoteHidden: seatNote ? seatNote.hidden : null,
     seatNoteText: seatNote ? flat(seatNote.textContent) : null,
-    seatRows: readRows('#election-seat-bars .es-row', '.es-abbr', '.es-median__value'),
+    seatRows: seatRowsOf(),
 
     liveRegions: Array.from(document.querySelectorAll('[aria-live]'))
       .map((node) => `${node.id || node.tagName}:${node.getAttribute('aria-live')}` +
@@ -490,7 +471,7 @@ async function target() {
 
     // --- the comparison baseline ---
     equal('the baseline is named by its own publication instant',
-      page.voteNoteText, changeNote(baseline, 'i procentenheter'));
+      page.voteNoteText, changeNote(baseline));
     equal('the documented baseline instant is the previous evening',
       baselineLabel(baseline), 'prognosen 3 sep 18:34');
     check('no copy claims the baseline is the previous forecast',
@@ -509,11 +490,10 @@ async function target() {
     // --- the change table is gone, and nothing it carried was dropped ---
     equal('the separate change section is gone', page.changesSection, false);
     equal('no change table is rendered anywhere', page.changeTables, 0);
-    equal('the vote rows and the seat rows cite one baseline',
-      [page.voteNoteText, page.seatNoteText],
-      [changeNote(baseline, 'i procentenheter'), changeNote(baseline, 'i mandat')]);
-    equal('both captions are shown',
-      [page.voteNoteHidden, page.seatNoteHidden], [false, false]);
+    equal('one caption names the baseline for both views',
+      [page.voteNoteText, page.seatNoteText], [changeNote(baseline), '']);
+    equal('the vote caption is shown and the seat caption is not',
+      [page.voteNoteHidden, page.seatNoteHidden], [false, true]);
     // The table's own note moved into the sentence the seats section already
     // had about medians not summing to 349.
     check('non-additivity is stated with the seat column',
@@ -522,69 +502,57 @@ async function target() {
       .reduce((total, value) => total + value, 0);
     check('that is a live claim about this publication', seatSum !== 0, seatSum);
 
-    // --- the chip, in both row kinds ---
-    for (const [kindName, kind, rows, published, order] of [
-      ['vote', VOTE, page.voteRows,
-        forecast.change_since_prior.vote_share_median_change_pp,
-        Object.keys(forecast.change_since_prior.vote_share_median_change_pp)],
-      ['seat', SEAT, page.seatRows,
-        forecast.change_since_prior.seat_median_change,
-        (await readJson(SITE, VERSIONS, TARGET_GENERATION, 'seats.json')).party_order],
+    // --- the changes, in each party's detail ---
+    const seatsJson = await readJson(SITE, VERSIONS, TARGET_GENERATION, 'seats.json');
+    const voteOrder = Object.keys(forecast.change_since_prior.vote_share_median_change_pp);
+    const label = (name) => (name === 'REST' ? 'Övr.' : name);
+    equal('every vote row is a published party',
+      page.voteRows.map((row) => row.party), voteOrder.map(label));
+    equal('every seat row is a published party',
+      page.seatRows.map((row) => row.party), seatsJson.party_order.map(label));
+    check('no row prints a change chip',
+      [...page.voteRows, ...page.seatRows].every((row) => !row.hasChip));
+    equal('each vote detail prints the published vote change',
+      page.voteRows.map((row) => [row.party, row.change]),
+      voteOrder.map((name) => [label(name),
+        detailValue(forecast.change_since_prior.vote_share_median_change_pp[name], VOTE)]));
+    equal('each vote detail prints the published seat change',
+      page.voteRows.filter((row) => row.party !== 'Övr.').map((row) => [row.party, row.seatChange]),
+      seatsJson.party_order.map((name) => [label(name),
+        detailValue(forecast.change_since_prior.seat_median_change[name], SEAT)]));
+    for (const [kindName, kind, published, values] of [
+      ['vote', VOTE, forecast.change_since_prior.vote_share_median_change_pp,
+        page.voteRows.map((row) => row.change)],
+      ['seat', SEAT, forecast.change_since_prior.seat_median_change,
+        page.voteRows.filter((row) => row.party !== 'Övr.').map((row) => row.seatChange)],
     ]) {
-      const label = (name) => (name === 'REST' ? 'Övr.' : name);
-      equal(`every ${kindName} row is a published party`,
-        rows.map((row) => row.party), order.map(label));
-      equal(`every ${kindName} row carries a chip`,
-        rows.map((row) => row.hasChip), order.map(() => true));
-      equal(`each ${kindName} chip prints the published change`,
-        rows.map((row) => [row.party, row.chipValue]),
-        order.map((name) => [label(name), inlineDeltaValue(published[name], kind)]));
-      equal(`each ${kindName} chip carries the matching direction`,
-        rows.map((row) => row.chipDirection),
-        order.map((name) => deltaDirection(published[name], kind)));
       // Why not a parenthesised number: at this precision the unmoved rows
       // round to a signed zero, which would read as a measurement rather than
       // as "below what this publication can resolve".
-      const flatRows = rows.filter((row) => row.chipDirection === 'flat');
-      check(`a sub-threshold ${kindName} change is a glyph, never a signed zero`,
-        flatRows.length > 0 &&
-        flatRows.every((row) => row.chipValue === '' && row.chipGlyph === '·'),
-        flatRows.map((row) => [row.party, row.chipValue, row.chipGlyph]));
-      check(`the ${kindName} rows that moved print a signed number`,
-        rows.filter((row) => row.chipDirection !== 'flat')
-          .every((row) => new RegExp(`^[+-]\\d+${kind.digits ? ',\\d' : ''}$`).test(row.chipValue)),
-        rows.map((row) => [row.party, row.chipValue]));
-
-      // Each row carries its own aria-label, so nothing inside it is
-      // announced. The chip is decorative and the change is spoken there,
-      // with the unit written out.
-      equal(`the ${kindName} chip is decorative`,
-        rows.map((row) => row.chipHidden), rows.map(() => 'true'));
+      check(`a sub-threshold ${kindName} change is words, never a signed zero`,
+        values.some((value) => value === 'ingen tydlig förändring') &&
+        values.every((value) => !/^[+-]?0(,0)? /.test(value)), values);
+      check(`the ${kindName} changes that moved print a signed number with the unit`,
+        values.filter((value) => value !== 'ingen tydlig förändring')
+          .every((value) => new RegExp(`^[+-]\\d+${kind.digits ? ',\\d' : ''} ${kind.unit}$`).test(value)),
+        values);
+      const rows = kindName === 'vote' ? page.voteRows : page.seatRows;
+      const order = kindName === 'vote' ? voteOrder : seatsJson.party_order;
       check(`every ${kindName} row speaks its change with the unit in full`,
         rows.every((row, index) =>
           row.label.includes(inlineDeltaSpoken(published[order[index]], kind))),
         rows.map((row) => row.label));
-      check(`no ${kindName} chip prints the unit it cannot fit`,
-        rows.every((row) => !row.chipValue.includes(kind.unit)));
-
-      // .ev-head, .es-row, .ev-axis and .es-axis are sized from one
-      // --ev-cols, so the chip shares the median cell rather than widening it.
-      check(`the ${kindName} chip stacks under the median on wide screens`,
-        rows.every((row) => row.stacked === true && row.chipDisplay === 'flex'),
-        rows.map((row) => [row.party, row.stacked, row.chipDisplay]));
-      check(`the ${kindName} chip costs its row no height`,
-        chipCostsNoHeight(rows) === true,
-        rows.map((row) => [row.party, row.chipDirection, row.rowHeight]));
     }
 
     // Övr. is aggregate vote mass for parties modelled as ineligible. It has a
     // published vote change and no seat median at all -- and because the seat
     // contract's own party_order omits it, there is no seat row to explain.
     check('Övr. shows its vote change', page.voteRows.some((row) =>
-      row.party === 'Övr.' && row.chipValue ===
-      inlineDeltaValue(forecast.change_since_prior.vote_share_median_change_pp.REST)),
-      page.voteRows.map((row) => [row.party, row.chipValue]));
-    check('Övr. has no seat row to claim a seat change in',
+      row.party === 'Övr.' && row.change ===
+      detailValue(forecast.change_since_prior.vote_share_median_change_pp.REST)),
+      page.voteRows.map((row) => [row.party, row.change]));
+    check('Övr. has no seat change and no seat row',
+      page.voteRows.some((row) => row.party === 'Övr.' && row.seatChange === null) &&
       page.seatRows.every((row) => row.party !== 'Övr.') &&
       forecast.change_since_prior.seat_median_change.REST === undefined,
       page.seatRows.map((row) => row.party));
@@ -637,9 +605,8 @@ async function unresolvable() {
   try {
     await assertServedGeneration(browser, UNRESOLVABLE_GENERATION);
     const page = await readProvenance(browser);
-    equal('both captions degrade to the published baseline date',
-      [page.voteNoteText, page.seatNoteText],
-      [changeNote(baseline, 'i procentenheter'), changeNote(baseline, 'i mandat')]);
+    equal('the caption degrades to the published baseline date',
+      [page.voteNoteText, page.seatNoteText], [changeNote(baseline), '']);
     equal('the documented fallback is the published prior_as_of',
       baselineLabel(baseline), 'prognosen 23 aug 2026');
     check('an unresolvable baseline invents no time',
@@ -671,22 +638,22 @@ async function unresolvable() {
     equal('a changed polling input makes no "no new polls" claim',
       [page.freshnessHidden, page.freshnessText], [true, '']);
 
-    // The chips are never the casualty of a label that could not be resolved:
-    // they come straight from the payload.
-    equal('the vote chips use this generation\'s own published changes',
-      page.voteRows.map((row) => row.chipValue),
+    // The changes are never the casualty of a label that could not be
+    // resolved: they come straight from the payload.
+    equal('the vote changes use this generation\'s own published changes',
+      page.voteRows.map((row) => row.change),
       Object.keys(forecast.change_since_prior.vote_share_median_change_pp)
-        .map((name) => inlineDeltaValue(
+        .map((name) => detailValue(
           forecast.change_since_prior.vote_share_median_change_pp[name])));
-    equal('the seat chips use this generation\'s own published changes',
-      page.seatRows.map((row) => row.chipValue),
-      seatOrder.map((name) => inlineDeltaValue(
+    equal('the seat changes use this generation\'s own published changes',
+      page.voteRows.filter((row) => row.party !== 'Övr.').map((row) => row.seatChange),
+      seatOrder.map((name) => detailValue(
         forecast.change_since_prior.seat_median_change[name], SEAT)));
     // This generation moved two seat medians, so the fallback run also proves
-    // a signed seat chip renders, not only the flat glyph.
+    // a signed seat change renders, not only "ingen tydlig förändring".
     check('a moved seat median still prints a signed number',
-      page.seatRows.filter((row) => row.chipDirection !== 'flat').length > 0,
-      page.seatRows.map((row) => [row.party, row.chipValue]));
+      page.voteRows.some((row) => /^[+-]\d+ mandat$/.test(row.seatChange || '')),
+      page.voteRows.map((row) => [row.party, row.seatChange]));
     check('non-additivity is still stated with the seat column',
       page.seatsIntro.endsWith(SEATS_NON_ADDITIVITY), page.seatsIntro);
     equal('this generation also publishes its own instant',
@@ -926,27 +893,15 @@ async function mobile() {
     equal('the timestamp line survives the narrow layout', page.updatedHidden, false);
     check('the timestamp line is painted on mobile',
       page.updatedDisplay !== 'none', page.updatedDisplay);
-    equal('both captions name the baseline on mobile too',
-      [page.voteNoteText, page.seatNoteText],
-      [changeNote(baseline, 'i procentenheter'), changeNote(baseline, 'i mandat')]);
-
-    // The narrow layout gives the median a flexible column, so the chip fits
-    // on its line -- which is where it belongs when vertical space, not
-    // horizontal, is the scarce thing.
-    for (const [kindName, rows] of [['vote', page.voteRows], ['seat', page.seatRows]]) {
-      check(`the ${kindName} chip sits beside the median on narrow screens`,
-        rows.every((row) => row.stacked === false && row.chipDisplay === 'inline-flex'),
-        rows.map((row) => [row.party, row.stacked, row.chipDisplay]));
-      check(`the ${kindName} chip still costs its row no height`,
-        chipCostsNoHeight(rows) === true,
-        rows.map((row) => [row.party, row.chipDirection, row.rowHeight]));
-    }
-    equal('the mobile chips print the same published changes',
-      [page.voteRows.map((row) => row.chipValue), page.seatRows.map((row) => row.chipValue)],
+    equal('the caption names the baseline on mobile too',
+      [page.voteNoteText, page.seatNoteText], [changeNote(baseline), '']);
+    equal('the mobile details print the same published changes',
+      [page.voteRows.map((row) => row.change),
+        page.voteRows.filter((row) => row.party !== 'Övr.').map((row) => row.seatChange)],
       [Object.keys(forecast.change_since_prior.vote_share_median_change_pp)
-        .map((name) => inlineDeltaValue(
+        .map((name) => detailValue(
           forecast.change_since_prior.vote_share_median_change_pp[name])),
-      seatOrder.map((name) => inlineDeltaValue(
+      seatOrder.map((name) => detailValue(
         forecast.change_since_prior.seat_median_change[name], SEAT))]);
     check('the mobile page has no horizontal overflow', page.overflow <= 0, page.overflow);
     equal('mobile has no console errors', appErrors(browser), []);
@@ -973,19 +928,21 @@ async function sourceGuard() {
     source.includes('"Europe/Stockholm"') && !/\+0?2:00|utcOffset|\+ 2 \* 3600/.test(source));
   check('the baseline is verified by payload hash before it is believed',
     source.includes('manifest.deterministic_payload_sha256 !== expected'));
-  check('one noise-floor rule and one chip renderer serve both row kinds',
+  check('one noise-floor rule serves every printed change, and no chip renderer is left',
     (source.match(/function deltaShape/g) || []).length === 1 &&
-    (source.match(/function inlineDelta\b/g) || []).length === 1 &&
-    source.includes('inlineDelta(voteDelta, VOTE_CHANGE.floor, VOTE_CHANGE.digits)') &&
-    source.includes('inlineDelta(seatDelta, SEAT_CHANGE.floor, SEAT_CHANGE.digits)'));
-  // The floor the caption states and the floor the chip applies are one
+    !/function inlineDelta\b/.test(source) && !source.includes('ed-delta__value') &&
+    source.includes('detailDelta(voteDelta, VOTE_CHANGE)') &&
+    source.includes('detailDelta(seatDelta, SEAT_CHANGE)'));
+  // The floor the caption states and the floor the details apply are one
   // number, so the sentence cannot drift from the rule it describes.
-  check('each section states the floor its own chip applies',
+  check('the caption states the floors the details apply',
     /VOTE_CHANGE = \{[\s\S]{0,200}?floor: 0\.05,[\s\S]{0,200}?floorLabel: "0,05 procentenheter"/.test(source) &&
     /SEAT_CHANGE = \{[\s\S]{0,200}?floor: 0\.5,[\s\S]{0,200}?floorLabel: "ett halvt mandat"/.test(source) &&
-    source.includes('kind.floorLabel'));
-  check('the chips are gated on the payload having a baseline at all',
-    (source.match(/change\.status === "AVAILABLE"/g) || []).length === 2 &&
+    source.includes('VOTE_CHANGE.floorLabel') && source.includes('SEAT_CHANGE.floorLabel'));
+  // renderVotes reads both changes for the details, renderSeats the seat
+  // change for its aria-label.
+  check('the changes are gated on the payload having a baseline at all',
+    (source.match(/change\.status === "AVAILABLE"/g) || []).length === 3 &&
     source.includes('? (change.vote_share_median_change_pp || {}) : {}') &&
     source.includes('? (change.seat_median_change || {}) : {}'));
   check('the change table left nothing behind',
@@ -1042,9 +999,10 @@ async function sourceGuard() {
     !/daysBetween\(asOf, electionDate\)/.test(source));
   check('the generation list is enumerated at build time, not written by hand',
     page.includes('site.static_files') && !/2026\d{4}T\d{6}Z/.test(page));
-  check('the seats intro is addressed by id, not by query order',
-    source.includes('getElementById("election-seats-intro")') ||
-    seatOpacity.includes('getElementById("election-seats-intro")'));
+  // The seats intro is static markup now; nothing rewrites it after load.
+  check('the seats intro is static markup with an id, rewritten by no script',
+    page.includes('id="election-seats-intro"') &&
+    !source.includes('election-seats-intro') && !seatOpacity.includes('election-seats-intro'));
   check('the change section is gone from the markup and the nav',
     !page.includes('election-changes') && !seatOpacity.includes('election-changes'));
 }

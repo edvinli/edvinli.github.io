@@ -1840,6 +1840,127 @@ canvas {
   text-align: right;
 }
 
+/* parties-view:start
+   "Opinionsläget": votes and seats in one section behind a toggle. Plain CSS
+   (no Sass features) and scoped to .election-parties, so the Valet 2026
+   comparison rows that share the ev-* classes are untouched. */
+.election-parties__controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-top: 0.9rem;
+}
+
+.election-parties__horizon {
+  color: var(--el-muted);
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.election-parties .ev-colhead {
+  margin-top: 0.9rem;
+}
+
+/* One interval, so it can carry more colour than the old outer band. */
+.election-parties .ep-band {
+  opacity: 0.5;
+}
+
+.election-parties .es-band {
+  background: currentColor;
+  bottom: 0;
+  position: absolute;
+  top: 0;
+}
+
+/* The seats a party near 4 % gets if it clears the threshold. */
+.election-parties .ep-band--if-in {
+  background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 1px currentColor;
+  opacity: 0.8;
+}
+
+/* The chance of no seats at all, as the height of a stub at zero. */
+.election-parties .ep-zero {
+  background: var(--el-ink-soft);
+  bottom: 0;
+  height: calc(var(--ep-zero) * 100%);
+  left: 0;
+  position: absolute;
+  width: 5px;
+}
+
+/* The last election's result: the time series' rhombus, hollow so the
+   median mark stays visible through it. */
+.election-parties .ep-result {
+  border: 1.5px solid var(--el-ink);
+  box-sizing: border-box;
+  height: 0.6rem;
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(45deg);
+  width: 0.6rem;
+}
+
+.election-key__mark.ep-key--result {
+  border: 1.5px solid var(--el-ink);
+  box-sizing: border-box;
+  height: 0.55rem;
+  margin: 0 0.2rem;
+  transform: rotate(45deg);
+  width: 0.55rem;
+}
+
+.election-key__mark.ep-key--if-in {
+  background: repeating-linear-gradient(135deg, rgba(44, 42, 37, 0.8) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 1px rgba(44, 42, 37, 0.8);
+}
+
+.election-key__mark.ep-key--zero {
+  background: var(--el-ink-soft);
+  width: 5px;
+}
+
+#election-seats .election-seat-bars {
+  margin-top: 0.9rem;
+}
+
+#election-seats .es-row {
+  min-height: 2.9rem;
+  padding: 0.35rem 0.15rem;
+}
+
+.es-range-text__zero {
+  color: var(--el-ink-soft);
+}
+
+#election-seats .es-range-text {
+  white-space: nowrap;
+}
+
+/* On a phone the range shares the first line with the median, so a split
+   range ("0 · 14–22") may use the median's free space instead of wrapping in
+   its own narrow column. */
+@media (max-width: 46em) {
+  #election-seats .es-row .es-range-text {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    justify-self: end;
+  }
+}
+
+@media (forced-colors: active) {
+  .election-parties .ep-band,
+  .election-parties .ep-zero,
+  .election-parties .ep-result,
+  .election-parties .ev-median-mark {
+    forced-color-adjust: none;
+  }
+}
+/* parties-view:end */
+
 /* Chamber ---------------------------------------------------------------- */
 
 .election-parliament-frame {

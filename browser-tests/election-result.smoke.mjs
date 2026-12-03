@@ -135,24 +135,29 @@ function readPage(browser) {
       opinionChange: document.getElementById('election-result-bars')?.getAttribute('data-opinion-change'),
       voteChangeCaption: text('election-vote-change-note'),
       seatChangeCaption: text('election-seat-change-note'),
-      voteDeltas: Array.from(document.querySelectorAll('#election-party-cards .ev-head')).map((node) => ({
+      // The change is no longer a chip on the row: it is in each vote row's
+      // detail (vote share and seats) and in every row's aria-label, and the
+      // last result is a rhombus on the track.
+      voteDeltas: Array.from(document.querySelectorAll('#election-party-cards .ev-row')).map((node) => ({
         party: node.querySelector('.ev-abbr')?.textContent.trim(),
-        value: node.querySelector('.ed-delta__value')?.textContent.trim() || '',
-        direction: (node.querySelector('.ed-delta')?.className.match(/ed-delta--([a-z]+)/) || [])[1] || null,
-        label: node.getAttribute('aria-label') || '',
+        chip: Boolean(node.querySelector('.ed-delta')),
+        value: node.querySelector('[data-detail-change="vote"] dd')?.textContent.trim() || '',
+        seatValue: node.querySelector('[data-detail-change="seats"] dd')?.textContent.trim() || '',
+        resultShare: node.querySelector('.ep-result')?.getAttribute('data-result-share') ?? null,
+        label: node.querySelector('.ev-head')?.getAttribute('aria-label') || '',
       })),
       seatDeltas: Array.from(document.querySelectorAll('#election-seat-bars .es-row')).map((node) => ({
         party: node.querySelector('.es-abbr')?.textContent.trim(),
-        value: node.querySelector('.ed-delta__value')?.textContent.trim() || '',
-        direction: (node.querySelector('.ed-delta')?.className.match(/ed-delta--([a-z]+)/) || [])[1] || null,
+        chip: Boolean(node.querySelector('.ed-delta')),
+        resultSeats: node.querySelector('.ep-result')?.getAttribute('data-result-seats') ?? null,
         label: node.getAttribute('aria-label') || '',
       })),
-      seatOpacity: {
-        rows: document.querySelectorAll('#election-seat-bars .es-row[data-opacity-bands="true"]').length,
-        p50: document.querySelectorAll('#election-seat-bars .es-row .es-range--50').length,
-        p90: document.querySelectorAll('#election-seat-bars .es-row .es-range--90').length,
+      seatView: {
+        rows: document.querySelectorAll('#election-seat-bars .es-row').length,
+        bands: document.querySelectorAll('#election-seat-bars .es-row .es-band').length,
         medians: document.querySelectorAll('#election-seat-bars .es-row .es-median-mark').length,
-        legend: Boolean(document.getElementById('election-seat-opacity-legend')),
+        results: document.querySelectorAll('#election-seat-bars .es-row .ep-result').length,
+        legendNamesResult: /valet 2026/.test(document.getElementById('election-seat-legend')?.textContent || ''),
       },
       thresholdLabels: Array.from(document.querySelectorAll('.ev-threshold-prob__label'))
         .map((node) => node.textContent.trim()),
@@ -483,7 +488,7 @@ async function decided(viewport, name) {
     check('the result section is shown', !page.resultHidden);
     equal('the forecast panels follow the chart; the result is not among them',
       page.order.slice(0, 4),
-      ['election-timeseries', 'election-headline', 'election-seats', 'election-blocs']);
+      ['election-timeseries', 'election-headline', 'election-blocs', 'election-alternatives']);
     check('the result lives in its own part of the page, under Valet 2026', page.resultInOutcome);
     equal('the result comparison is last after the disclosures', page.order.at(-1), 'election-result-delta');
     check('the simulated parliament is gone from the page', !page.simulatedChamber);
@@ -645,21 +650,22 @@ async function nextElection(viewport, name) {
         `Sverige · Riksdagen · valprognos ${result.next_election_date.slice(0, 4)}`);
       equal('the result bars are only the result', page.barsTitle, 'Röstandel');
       check('party summaries immediately follow the timeline',
-        page.order.slice(0, 3).join('|') === 'election-timeseries|election-headline|election-seats', page.order);
+        page.order.slice(0, 3).join('|') === 'election-timeseries|election-headline|election-blocs', page.order);
       equal('the result comparison follows technical disclosures and ends the page',
         page.order.at(-1), 'election-result-delta');
-      check('vote and seat captions name the certified 2026 result baseline',
-        page.voteChangeCaption.includes('jämfört med valresultatet 2026') &&
-        page.seatChangeCaption.includes('jämfört med valresultatet 2026'),
+      // One section shows both views, so one caption names the baseline for
+      // both and the seat caption stays empty.
+      check('the caption names the certified 2026 result baseline once, for both views',
+        page.voteChangeCaption.includes('valresultatet 2026') && page.seatChangeCaption === '',
         [page.voteChangeCaption, page.seatChangeCaption]);
-      equal('delayed result/prior lookups preserve every enhanced seat interval and median marker',
-        page.seatOpacity, {
-          rows: PARTIES.length, p50: PARTIES.length, p90: PARTIES.length,
-          medians: PARTIES.length, legend: true,
+      equal('a delayed result lookup still draws every seat row with its interval, median and 2026 result',
+        page.seatView, {
+          rows: PARTIES.length, bands: PARTIES.length, medians: PARTIES.length,
+          results: PARTIES.length, legendNamesResult: true,
         });
-      const formatChip = (delta, floor, digits) => Math.abs(delta) < floor ? '' :
-        `${delta > 0 ? '+' : '-'}${Math.abs(delta).toFixed(digits).replace('.', ',')}`;
-      const direction = (delta, floor) => Math.abs(delta) < floor ? 'flat' : delta > 0 ? 'up' : 'down';
+      const UNIT = { 1: 'procentenheter', 0: 'mandat' };
+      const formatChange = (delta, floor, digits) => Math.abs(delta) < floor ? 'ingen tydlig förändring' :
+        `${delta > 0 ? '+' : '-'}${Math.abs(delta).toFixed(digits).replace('.', ',')} ${UNIT[digits]}`;
       const expectedVotes = Object.entries(next.parties).map(([party, published]) => {
         const resultShare = party === 'REST'
           ? result.other_parties?.vote_share_pct : result.parties[party]?.vote_share_pct;
@@ -669,21 +675,26 @@ async function nextElection(viewport, name) {
       check('every vote median delta uses the certified result, including Övriga when published',
         expectedVotes.every(([party, delta]) => {
           const row = page.voteDeltas.find((candidate) => candidate.party === party);
-          return delta === null ? !row?.direction : row &&
-            row.value === formatChip(delta, 0.05, 1) && row.direction === direction(delta, 0.05) &&
+          return delta === null ? !row?.value : row && !row.chip &&
+            row.value === formatChange(delta, 0.05, 1) &&
+            row.resultShare !== null &&
             row.label.includes('jämfört med valresultatet 2026');
         }), { expectedVotes, actual: page.voteDeltas });
       check('every seat median delta uses the certified result',
         page.seatDeltas.length === PARTIES.length && page.seatDeltas.every((row) => {
           const delta = nextSeats.seat_summary[row.party].median - result.parties[row.party].seats;
-          return row.value === formatChip(delta, 0.5, 0) && row.direction === direction(delta, 0.5) &&
+          const voteRow = page.voteDeltas.find((candidate) => candidate.party === row.party);
+          return !row.chip && voteRow?.seatValue === formatChange(delta, 0.5, 0) &&
+            Number(row.resultSeats) === result.parties[row.party].seats &&
             row.label.includes('jämfört med valresultatet 2026');
-        }), page.seatDeltas);
+        }), { seats: page.seatDeltas, votes: page.voteDeltas });
       check('one column header labels passing probability and the rows do not repeat it',
         /^Chans att nå 4\s*%$/.test(page.thresholdHeader ?? '') &&
         !page.thresholdLabels.some((label) => /Chans att nå/.test(label)),
         { header: page.thresholdHeader, rows: page.thresholdLabels });
-      check('collapsed party rows exclude Övriga', page.thresholdLabels.includes('Övriga'), page.thresholdLabels);
+      // The threshold column carries a figure only where it decides
+      // something; no row labels itself, Övriga included.
+      equal('no row repeats a threshold label', page.thresholdLabels, []);
       check('the result bars carry no forecast, even with one for the next election on screen',
         page.bars.length === PARTIES.length &&
           page.bars.every((bar) => bar.change === null && bar.forecastMedian === null && bar.printedChange === null),

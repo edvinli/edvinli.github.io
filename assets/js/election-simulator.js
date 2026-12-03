@@ -512,7 +512,7 @@
   var partyPanels = {};
   var selectedParty = null;
   var clearTimeseriesSelection = function () {};
-  // "Röstandelar på valdagen" and "Vägen till valdagen" load from two
+  // "Opinionsläget" and "Vägen till valdagen" load from two
   // independent fetches that race, so the direct-navigation action is wired
   // through these two module-level handles rather than a call ordering.
   var showPartyTimeline = null;
@@ -2413,7 +2413,7 @@
       }
     }
 
-    // The direct-navigation action from "R\u00f6standelar p\u00e5 valdagen" asks for one
+    // The direct-navigation action from "Opinionsl\u00e4get" asks for one
     // party's development, so it isolates that party rather than adding it to
     // whatever happened to be on. Toggling a pill afterwards works as usual.
     function selectTimeseriesParty(id, options) {
@@ -3715,10 +3715,10 @@
       enablePartyTimelineLinks(partyDefinitions.map(function (definition) {
         return definition.id;
       }));
-      // The direct-navigation action from "Röstandelar på valdagen".
+      // The direct-navigation action from "Opinionsläget".
       showPartyTimeline = function (party) {
         if (!selectTimeseriesParty(party, { render: false })) return false;
-        // The action originates in "Röstandelar på valdagen", so it has to land
+        // The action originates in "Opinionsläget", so it has to land
         // on the vote view: arriving on a mandate history because the timeline
         // happened to be left there answers a question the reader did not ask.
         // The date range is the reader's own choice and is preserved.
@@ -3772,18 +3772,125 @@
   // ---------------------------------------------------------------------
   // 2. National vote forecast
   // ---------------------------------------------------------------------
+  // ---------------------------------------------------------------------
+  // "Opinionsläget": the forecast per party, as vote share or as seats.
+  //
+  // One section with a Röstandel | Mandat toggle instead of two stacked
+  // sections. Each row is deliberately sparse: the median, one 90 % interval,
+  // the 4 % line, and a rhombus at the last election's result where there is
+  // one. The 50 % interval, the exact probabilities and the change in numbers
+  // are one tap away in the row's detail; the change is also spoken in every
+  // row's aria-label.
+  // ---------------------------------------------------------------------
+  var partyView = "vote";
+  var partyViewBound = false;
+
+  function applyPartyView() {
+    var seatButton = byId("election-parties-mode-seats");
+    if (!seatButton || seatButton.hidden) partyView = "vote";
+    var votes = byId("election-vote-view");
+    var seats = byId("election-seats");
+    if (votes) votes.hidden = partyView !== "vote";
+    if (seats) seats.hidden = partyView !== "seats";
+    ["vote", "seats"].forEach(function (view) {
+      var button = byId("election-parties-mode-" + view);
+      if (button) button.setAttribute("aria-pressed", partyView === view ? "true" : "false");
+    });
+    var section = byId("election-headline");
+    if (section) section.setAttribute("data-party-view", partyView);
+  }
+
+  function bindPartyView() {
+    if (partyViewBound) return;
+    partyViewBound = true;
+    ["vote", "seats"].forEach(function (view) {
+      var button = byId("election-parties-mode-" + view);
+      if (button && button.addEventListener) {
+        button.addEventListener("click", function () {
+          partyView = view;
+          applyPartyView();
+        });
+      }
+    });
+  }
+
+  // The model carries at most HISTORY_DYNAMICS_CAP days of opinion movement
+  // (docs/election_cycle_2030.md, "Known limitation"). Further out than that
+  // the intervals are narrower than the real uncertainty, and the section says
+  // so in one line; inside the cap, and after the election, the line is gone.
+  function renderPartiesHorizon(forecast) {
+    var node = byId("election-parties-horizon");
+    if (!node) return;
+    var days = daysBetween(forecast && forecast.as_of, forecast && forecast.election_date);
+    var far = days !== null && days > HISTORY_DYNAMICS_CAP;
+    node.textContent = far ? "Långt kvar till valet: intervallen underskattar osäkerheten." : "";
+    node.hidden = !far;
+    node.setAttribute("data-days-to-election", days === null ? "" : String(days));
+  }
+
+  function partiesLegend(id, items) {
+    var marks = {
+      median: "<span class=\"election-key\"><span class=\"election-key__mark election-key__mark--median\" aria-hidden=\"true\"></span>median</span>",
+      p90: "<span class=\"election-key\"><span class=\"election-key__mark election-key__mark--p90\" aria-hidden=\"true\"></span>90 % intervall på valdagen</span>",
+      threshold: "<span class=\"election-key\"><span class=\"election-key__mark election-key__mark--threshold\" aria-hidden=\"true\"></span>4 %-spärr</span>",
+      ifIn: "<span class=\"election-key\"><span class=\"election-key__mark ep-key--if-in\" aria-hidden=\"true\"></span>om partiet når 4 %</span>",
+      zero: "<span class=\"election-key\"><span class=\"election-key__mark ep-key--zero\" aria-hidden=\"true\"></span>0 mandat</span>"
+    };
+    var html = items.map(function (item) {
+      if (item && item.result) {
+        return "<span class=\"election-key\"><span class=\"election-key__mark ep-key--result\" aria-hidden=\"true\"></span>valet " +
+          escapeHtml(item.result) + "</span>";
+      }
+      return marks[item] || "";
+    }).join("");
+    setHtml(id, html);
+  }
+
+  // The last election's result on a row, in the time series' own symbol.
+  function resultMark(value, scale, attribute) {
+    var parsed = num(value);
+    if (parsed === null) return "";
+    return "<span class=\"ep-result\" style=\"left:" + pct(parsed, scale).toFixed(3) + "%\" " +
+      attribute + "=\"" + escapeHtml(String(parsed)) + "\"></span>";
+  }
+
+  // The change a row's detail and aria-label carry, in words and with its
+  // unit. Below the noise floor there is no number: "ingen tydlig förändring".
+  function detailDelta(value, kind) {
+    var shape = deltaShape(value, kind.floor);
+    if (!shape) return null;
+    if (shape.direction === "flat") return "ingen tydlig förändring";
+    return shape.sign + format(shape.value, kind.digits) +
+      (kind === VOTE_CHANGE ? " procentenheter" : " mandat");
+  }
+
   function renderVotes(forecast, parties, resultBaseline) {
     reveal("election-headline");
+    bindPartyView();
+    applyPartyView();
+    renderPartiesHorizon(forecast);
     var host = byId("election-party-cards");
     if (!host) return;
     host.innerHTML = "";
 
     // Read the published changes only when the payload says it has a
     // baseline.  A publication with no comparison renders the rows exactly as
-    // before, with no chips and nothing added to any aria-label.
+    // before, with nothing added to any aria-label or detail.
     var change = forecast.change_since_prior || {};
     var voteChange = change.status === "AVAILABLE"
       ? (change.vote_share_median_change_pp || {}) : {};
+    var seatChange = change.status === "AVAILABLE"
+      ? (change.seat_median_change || {}) : {};
+    var baselineLabel = resultBaseline ? "valresultatet " + resultBaseline.year : null;
+    var changeTerm = resultBaseline ? "Mot valet " + resultBaseline.year : "Sedan jämförelseprognosen";
+
+    // The threshold chance is printed only where it decides something: the
+    // same rule as the 4 %-spärren panel, so a near-certain ">99 %" never
+    // takes up a row.
+    var relevant = {};
+    ((parties && Array.isArray(parties.parties)) ? parties.parties : []).forEach(function (entry) {
+      if (entry && thresholdRelevant(entry)) relevant[entry.party] = true;
+    });
 
     var order = parties.party_order || Object.keys(forecast.parties);
     var top = 0;
@@ -3792,9 +3899,12 @@
       if (!party) return;
       var high = num(party.vote_share_p95);
       if (high !== null && high > top) top = high;
+      var past = resultBaseline && resultBaseline.parties[name] ? num(resultBaseline.parties[name].share) : null;
+      if (past !== null && past > top) top = past;
     });
     var scale = Math.max(10, niceMax(top * 1.04, 5));
     var thresholdLeft = pct(4, scale);
+    var anyChance = false;
 
     order.forEach(function (name) {
       var party = forecast.parties[name];
@@ -3802,16 +3912,22 @@
       var color = partyColors[name] || "#777";
       var thresholdValue = forecast.threshold_probabilities_4pct && forecast.threshold_probabilities_4pct[name];
       var thresholdKnown = name !== "REST" && thresholdValue !== undefined;
-      var thresholdLabel = thresholdKnown ? probability(thresholdValue) : "g\u00e4ller inte";
+      var thresholdLabel = thresholdKnown ? probability(thresholdValue) : "gäller inte";
+      var showChance = thresholdKnown && relevant[name] === true;
+      if (showChance) anyChance = true;
+      var pastShare = resultBaseline && resultBaseline.parties[name] ? num(resultBaseline.parties[name].share) : null;
+      var pastSeats = resultBaseline && resultBaseline.parties[name] ? num(resultBaseline.parties[name].seats) : null;
       var voteDelta = resultBaseline
-        ? (resultBaseline.parties[name] && num(resultBaseline.parties[name].share) !== null
-          ? num(party.vote_share_median) - resultBaseline.parties[name].share : null)
+        ? (pastShare !== null ? num(party.vote_share_median) - pastShare : null)
         : voteChange[name];
+      var seatDelta = resultBaseline
+        ? (pastSeats !== null && num(party.seats_median) !== null ? num(party.seats_median) - pastSeats : null)
+        : seatChange[name];
+      var voteDeltaText = detailDelta(voteDelta, VOTE_CHANGE);
+      var seatDeltaText = name === "REST" ? null : detailDelta(seatDelta, SEAT_CHANGE);
 
       var p05 = pct(party.vote_share_p05, scale);
       var p95 = pct(party.vote_share_p95, scale);
-      var p25 = pct(party.vote_share_p25, scale);
-      var p75 = pct(party.vote_share_p75, scale);
       var median = pct(party.vote_share_median, scale);
       var detailId = "election-vote-detail-" + name;
 
@@ -3820,52 +3936,49 @@
       var label = fullName + " (" + abbr(name) + "): median " + format(party.vote_share_median, 1) +
         " procent, 90-procentigt prognosintervall " + format(party.vote_share_p05, 1) + " till " +
         format(party.vote_share_p95, 1) + " procent" +
-        (thresholdKnown ? ", sannolikhet att n\u00e5 fyraprocentssp\u00e4rren " + thresholdLabel : "") +
-        inlineDeltaLabel(voteDelta, 0.05, 1, "procentenheter",
-          resultBaseline ? "valresultatet " + resultBaseline.year : null) +
-        ". \u00d6ppna f\u00f6r samtliga intervall.";
+        (thresholdKnown ? ", sannolikhet att nå fyraprocentsspärren " + thresholdLabel : "") +
+        inlineDeltaLabel(voteDelta, VOTE_CHANGE.floor, VOTE_CHANGE.digits, "procentenheter", baselineLabel) +
+        ". Öppna för samtliga intervall.";
 
       row.innerHTML =
         "<button type=\"button\" class=\"ev-head\" aria-expanded=\"false\"" +
         " aria-controls=\"" + detailId + "\" aria-label=\"" + escapeHtml(label) + "\">" +
           "<span class=\"ev-abbr\"><span class=\"ev-swatch\" style=\"background:" + color + "\" aria-hidden=\"true\"></span>" + escapeHtml(abbr(name)) + "</span>" +
-          "<span class=\"ev-median\"><span class=\"ev-median__value\">" + format(party.vote_share_median, 1) + "</span><span class=\"ev-unit\">" + NBSP + "%</span>" +
-            inlineDelta(voteDelta, VOTE_CHANGE.floor, VOTE_CHANGE.digits) + "</span>" +
+          "<span class=\"ev-median\"><span class=\"ev-median__value\">" + format(party.vote_share_median, 1) + "</span><span class=\"ev-unit\">" + NBSP + "%</span></span>" +
           "<span class=\"ev-chart\" aria-hidden=\"true\">" +
             "<span class=\"ev-track\">" +
               "<span class=\"ev-threshold\" style=\"left:" + thresholdLeft.toFixed(3) + "%\"></span>" +
-              "<span class=\"ev-band ev-band--90\" style=\"left:" + p05.toFixed(3) + "%;width:" + Math.max(0.4, p95 - p05).toFixed(3) + "%;background:" + color + "\"></span>" +
-              "<span class=\"ev-band ev-band--50\" style=\"left:" + p25.toFixed(3) + "%;width:" + Math.max(0.4, p75 - p25).toFixed(3) + "%;background:" + color + "\"></span>" +
+              "<span class=\"ev-band ev-band--90 ep-band\" style=\"left:" + p05.toFixed(3) + "%;width:" + Math.max(0.4, p95 - p05).toFixed(3) + "%;background:" + color + "\"></span>" +
               "<span class=\"ev-median-mark\" style=\"left:" + median.toFixed(3) + "%\"></span>" +
+              (pastShare !== null ? resultMark(pastShare, scale, "data-result-share") : "") +
             "</span>" +
           "</span>" +
-          "<span class=\"ev-threshold-prob" + (thresholdKnown ? "" : " ev-threshold-prob--na") + "\">" +
-            // The column header above the rows names the probability, so
-            // only the rows where it does not apply carry a label of their own.
-            (thresholdKnown
-              ? ""
-              : "<span class=\"ev-threshold-prob__label\">" + (name === "REST" ? "\u00d6vriga" : "Sp\u00e4rr") + "</span>") +
-            "<span>" + escapeHtml(thresholdLabel) + "</span></span>" +
+          "<span class=\"ev-threshold-prob\"" + (showChance ? " data-threshold-chance=\"" + escapeHtml(String(thresholdValue)) + "\"" : "") + ">" +
+            (showChance ? "<span>" + escapeHtml(headlineProbability(thresholdValue)) + "</span>" : "") +
+          "</span>" +
         "</button>" +
         "<div class=\"ev-detail\" id=\"" + detailId + "\" hidden>" +
           "<p class=\"ev-detail__name\">" + escapeHtml(fullName) + "</p>" +
           "<dl class=\"ev-detail__grid\">" +
-            "<div><dt>Median r\u00f6standel</dt><dd>" + percent(party.vote_share_median, 1) + "</dd></div>" +
-            "<div><dt>50\u00a0% prognosintervall</dt><dd>" + percentRange(party.vote_share_p25, party.vote_share_p75, 1) + "</dd></div>" +
-            "<div><dt>80\u00a0% prognosintervall</dt><dd>" + percentRange(party.vote_share_p10, party.vote_share_p90, 1) + "</dd></div>" +
-            "<div><dt>90\u00a0% prognosintervall</dt><dd>" + percentRange(party.vote_share_p05, party.vote_share_p95, 1) + "</dd></div>" +
-            "<div><dt>Sannolikhet att n\u00e5 4\u00a0%</dt><dd>" + escapeHtml(thresholdKnown ? thresholdLabel : "g\u00e4ller inte") + "</dd></div>" +
+            "<div><dt>Median röstandel</dt><dd>" + percent(party.vote_share_median, 1) + "</dd></div>" +
+            "<div><dt>50 % prognosintervall</dt><dd>" + percentRange(party.vote_share_p25, party.vote_share_p75, 1) + "</dd></div>" +
+            "<div><dt>80 % prognosintervall</dt><dd>" + percentRange(party.vote_share_p10, party.vote_share_p90, 1) + "</dd></div>" +
+            "<div><dt>90 % prognosintervall</dt><dd>" + percentRange(party.vote_share_p05, party.vote_share_p95, 1) + "</dd></div>" +
+            "<div><dt>Sannolikhet att nå 4 %</dt><dd>" + escapeHtml(thresholdKnown ? thresholdLabel : "gäller inte") + "</dd></div>" +
             "<div><dt>Medianmandat</dt><dd>" + format(party.seats_median, 0) + " (" + rangeText(party.seats_p05, party.seats_p95, 0) + ")</dd></div>" +
+            (voteDeltaText ? "<div data-detail-change=\"vote\"><dt>" + changeTerm + ", röstandel</dt><dd>" + escapeHtml(voteDeltaText) + "</dd></div>" : "") +
+            (seatDeltaText ? "<div data-detail-change=\"seats\"><dt>" + changeTerm + ", mandat</dt><dd>" + escapeHtml(seatDeltaText) + "</dd></div>" : "") +
           "</dl>" +
           (name === "REST"
-            ? "<p class=\"ev-detail__note\">\u201d\u00d6vriga\u201d \u00e4r en samlad kategori f\u00f6r sm\u00e5 partier. Den kan inte n\u00e5 sp\u00e4rren eller f\u00e5 mandat p\u00e5 egen hand.</p>"
+            ? "<p class=\"ev-detail__note\">”Övriga” är en samlad kategori för små partier. Den kan inte nå spärren eller få mandat på egen hand.</p>"
             : "<p class=\"ev-detail__actions\"><button type=\"button\" class=\"ev-detail__timeline\"" +
               " data-party-timeline=\"" + escapeHtml(name) + "\"" +
-              " aria-label=\"Visa " + escapeHtml(fullName) + "s utveckling i V\u00e4gen till valdagen\"" +
-              " hidden>Visa utveckling <span aria-hidden=\"true\">\u2192</span></button></p>") +
+              " aria-label=\"Visa " + escapeHtml(fullName) + "s utveckling i Vägen till valdagen\"" +
+              " hidden>Visa utveckling <span aria-hidden=\"true\">→</span></button></p>") +
         "</div>";
 
       track(name, row, "ev-row");
+      row.setAttribute("data-party", name);
       var head = row.querySelector(".ev-head");
       var detail = row.querySelector(".ev-detail");
       partyPanels[name] = { head: head, detail: detail };
@@ -3887,7 +4000,12 @@
       host.appendChild(row);
     });
 
-    renderAxis("election-vote-axis", scale, scale > 20 ? 10 : 5, "% av r\u00f6sterna", { value: 4, label: "4\u00a0%-sp\u00e4rr" });
+    var colhead = byId("election-vote-colhead");
+    if (colhead) colhead.hidden = !anyChance;
+    renderAxis("election-vote-axis", scale, scale > 20 ? 10 : 5, "% av rösterna", { value: 4, label: "4 %-spärr" });
+    partiesLegend("election-vote-legend", ["median", "p90"]
+      .concat(resultBaseline ? [{ result: resultBaseline.year }] : [])
+      .concat(["threshold"]));
   }
 
   function axisTick(left, label, emphasised) {
@@ -3913,26 +4031,72 @@
   // ---------------------------------------------------------------------
   // 3. Seats
   // ---------------------------------------------------------------------
+  // A party near the 4 % threshold either gets no seats or clears it with
+  // about fourteen or more: a seat count of 1-13 does not occur. A median with
+  // one interval across that gap (L: "0", 0-20) shades seat counts that never
+  // happen, so such a row is split into the chance of zero seats and the
+  // interval among the draws where the party gets in.
+  //
+  // Read from the published per-party seat distribution, which is checked
+  // before use: one bin per seat count from 0 to total_seats, non-negative
+  // integer counts that sum to the published total. Anything else returns
+  // null and the row keeps the plain interval.
+  function seatSplit(distribution, totalSeats) {
+    if (!distribution || !Array.isArray(distribution.counts) || !Array.isArray(distribution.bin_edges)) return null;
+    var counts = distribution.counts;
+    var edges = distribution.bin_edges;
+    var total = num(distribution.total);
+    if (total === null || total <= 0 || counts.length !== totalSeats || edges.length !== totalSeats + 1) return null;
+    var sum = 0;
+    for (var i = 0; i < counts.length; i += 1) {
+      if (!Number.isInteger(counts[i]) || counts[i] < 0 || edges[i] !== i) return null;
+      sum += counts[i];
+    }
+    if (sum !== total || edges[totalSeats] !== totalSeats) return null;
+    var zero = counts[0] / total;
+    var inside = total - counts[0];
+    if (inside <= 0) return { zero: zero, p05: null, p50: null, p95: null };
+    function quantile(q) {
+      var target = q * inside;
+      var running = 0;
+      for (var k = 1; k < counts.length; k += 1) {
+        running += counts[k];
+        if (running >= target) return k;
+      }
+      return counts.length - 1;
+    }
+    return { zero: zero, p05: quantile(0.05), p50: quantile(0.5), p95: quantile(0.95) };
+  }
+
+  // Split only where the zero is a real possibility either way: the same 1 %
+  // and 99 % bounds headlineProbability prints as "<1 %" and ">99 %".
+  function seatSplitShown(split) {
+    return Boolean(split) && split.zero >= 0.01 && split.zero <= THRESHOLD_NEAR_CERTAIN && split.p50 !== null;
+  }
+
   function renderSeats(seats, requireRepresentative, forecast, resultBaseline) {
-    reveal("election-seats");
     var order = seats.party_order || Object.keys(seats.seat_summary);
+    var totalSeats = Number.isInteger(seats.total_seats) ? seats.total_seats : 349;
 
     // The seat change is published beside the vote change, on the forecast
-    // rather than the seat contract.  The seat contract's party_order carries
-    // no REST, so unlike the vote rows there is no ineligible aggregate here
-    // to explain away: every row that exists can hold a seat median.
+    // rather than the seat contract. It is spoken in the row's label; the
+    // vote row's detail prints it.
     var change = (forecast && forecast.change_since_prior) || {};
     var seatChange = change.status === "AVAILABLE"
       ? (change.seat_median_change || {}) : {};
 
+    // Scaled to the data. A majority line has no place on a single party's
+    // row (no party is near 175); the blocs section right below owns it.
     var top = 0;
     order.forEach(function (name) {
       var row = seats.seat_summary[name];
       var high = row ? num(row.p95) : null;
       if (high !== null && high > top) top = high;
+      var past = resultBaseline && resultBaseline.parties[name] ? num(resultBaseline.parties[name].seats) : null;
+      if (past !== null && past > top) top = past;
     });
-    var scale = Math.max(MAJORITY, niceMax(top * 1.04, 25));
-    var majorityLeft = pct(MAJORITY, scale);
+    var scale = niceMax(Math.max(25, top * 1.04), 25);
+    var anySplit = false;
 
     var bars = byId("election-seat-bars");
     if (bars) {
@@ -3941,28 +4105,47 @@
         var summary = seats.seat_summary[name];
         if (!summary) return;
         var color = partyColors[name] || "#777";
-        var median = pct(summary.median, scale);
-        var low = pct(summary.p05, scale);
-        var high = pct(summary.p95, scale);
+        var split = seatSplit(seats.seat_distributions && seats.seat_distributions[name], totalSeats);
+        var splitShown = seatSplitShown(split);
+        if (splitShown) anySplit = true;
+        var pastSeats = resultBaseline && resultBaseline.parties[name] ? num(resultBaseline.parties[name].seats) : null;
         var seatDelta = resultBaseline && resultBaseline.parties[name]
           ? summary.median - resultBaseline.parties[name].seats : seatChange[name];
+        var low = splitShown ? split.p05 : summary.p05;
+        var high = splitShown ? split.p95 : summary.p95;
+        var mid = splitShown ? split.p50 : summary.median;
+        var band = "<span class=\"ep-band es-band" + (splitShown ? " ep-band--if-in" : "") + "\" style=\"left:" +
+          pct(low, scale).toFixed(3) + "%;width:" + Math.max(0.4, pct(high, scale) - pct(low, scale)).toFixed(3) +
+          "%;color:" + color + "\" data-low=\"" + low + "\" data-high=\"" + high + "\"></span>";
         var row = document.createElement("div");
         row.innerHTML =
           "<span class=\"es-abbr\"><span class=\"ev-swatch\" style=\"background:" + color + "\" aria-hidden=\"true\"></span>" + escapeHtml(abbr(name)) + "</span>" +
-          "<span class=\"es-median\"><span class=\"es-median__value\">" + format(summary.median, 0) + "</span>" +
-            inlineDelta(seatDelta, SEAT_CHANGE.floor, SEAT_CHANGE.digits) + "</span>" +
+          "<span class=\"es-median\"><span class=\"es-median__value\">" + format(summary.median, 0) + "</span></span>" +
           "<span class=\"es-chart\" aria-hidden=\"true\">" +
             "<span class=\"es-track\">" +
-              "<span class=\"es-majority\" style=\"left:" + majorityLeft.toFixed(3) + "%\"></span>" +
-              "<span class=\"es-bar\" style=\"width:" + median.toFixed(3) + "%;background:" + color + "\"></span>" +
-              "<span class=\"es-range\" style=\"left:" + low.toFixed(3) + "%;width:" + Math.max(0.4, high - low).toFixed(3) + "%\"></span>" +
+              (splitShown ? "<span class=\"ep-zero\" style=\"--ep-zero:" + split.zero.toFixed(4) + "\"></span>" : "") +
+              band +
+              "<span class=\"ev-median-mark es-median-mark\" style=\"left:" + pct(mid, scale).toFixed(3) + "%\" data-median=\"" + mid + "\"></span>" +
+              (pastSeats !== null ? resultMark(pastSeats, scale, "data-result-seats") : "") +
             "</span>" +
           "</span>" +
-          "<span class=\"es-range-text\">" + rangeText(summary.p05, summary.p95, 0) + "</span>";
+          "<span class=\"es-range-text\">" +
+            (splitShown
+              ? "<span class=\"es-range-text__zero\">0" + NBSP + "·" + NBSP + "</span>" + rangeText(split.p05, split.p95, 0)
+              : rangeText(summary.p05, summary.p95, 0)) +
+          "</span>";
         row.setAttribute("role", "listitem");
+        row.setAttribute("data-party", name);
+        if (splitShown) {
+          row.setAttribute("data-seat-split", "true");
+          row.setAttribute("data-zero-probability", String(split.zero));
+        }
         row.setAttribute("aria-label", (partyNames[name] || name) + " (" + abbr(name) + "): median " +
-          format(summary.median, 0) + " mandat, 90-procentigt prognosintervall " +
-          format(summary.p05, 0) + " till " + format(summary.p95, 0) + " mandat" +
+          format(summary.median, 0) + " mandat, " +
+          (splitShown
+            ? headlineProbability(split.zero) + " chans till noll mandat, annars " +
+              format(split.p05, 0) + " till " + format(split.p95, 0) + " mandat (90-procentigt prognosintervall)"
+            : "90-procentigt prognosintervall " + format(summary.p05, 0) + " till " + format(summary.p95, 0) + " mandat") +
           inlineDeltaLabel(seatDelta, 0.5, 0, "mandat",
             resultBaseline ? "valresultatet " + resultBaseline.year : null) + ".");
         track(name, row, "es-row");
@@ -3970,14 +4153,23 @@
       });
     }
 
-    renderAxis("election-seat-axis", scale, 50, "mandat", { value: MAJORITY, label: MAJORITY + " = majoritet" });
+    renderAxis("election-seat-axis", scale, scale > 100 ? 25 : (scale > 50 ? 20 : 10), "mandat");
+    partiesLegend("election-seat-legend", ["median", "p90"]
+      .concat(resultBaseline ? [{ result: resultBaseline.year }] : [])
+      .concat(anySplit ? ["zero", "ifIn"] : []));
+
+    // The seat view becomes selectable once it is drawn.
+    var seatButton = byId("election-parties-mode-seats");
+    if (seatButton) seatButton.hidden = false;
+    bindPartyView();
+    applyPartyView();
 
     // Contract call, kept although the simulated chamber is no longer drawn:
     // it throws for a certified publication whose representative joint
     // allocation is missing or not a legal 349-seat chamber, which is a
     // publication fault whether or not a picture of it is on the page. The
-    // path it took is recorded on the section, where the simulator's consumer
-    // contract test reads it.
+    // path it took is recorded on #election-seats, where the simulator's
+    // consumer contract test reads it.
     var display = displaySeatAllocation(seats, order, requireRepresentative);
     var seatsSection = byId("election-seats");
     if (seatsSection) seatsSection.setAttribute("data-seat-allocation-source", display.source);
@@ -6392,10 +6584,18 @@
   function renderChangeCaption(id, forecast, prior, kind, resultBaseline) {
     var node = byId(id);
     if (!node) return;
+    // One section shows both views now, and every row's detail carries both
+    // changes, so the vote caption speaks for both and the seat caption stays
+    // empty.
+    if (kind === SEAT_CHANGE) {
+      node.textContent = "";
+      node.hidden = true;
+      return;
+    }
     var change = forecast.change_since_prior || {};
     if (resultBaseline) {
-      node.textContent = "Efter varje median visas f\u00f6r\u00e4ndringen " + kind.unit +
-        " j\u00e4mf\u00f6rt med valresultatet " + resultBaseline.year + ".";
+      node.textContent = "Romben visar valresultatet " + resultBaseline.year +
+        ". F\u00f6r\u00e4ndringen i procentenheter och mandat st\u00e5r i varje partis detaljer.";
       node.hidden = false;
       return;
     }
@@ -6404,10 +6604,9 @@
       node.hidden = true;
       return;
     }
-    node.textContent = "Efter varje median visas f\u00f6r\u00e4ndringen " + kind.unit +
-      " j\u00e4mf\u00f6rt med " + priorLabel(prior, change) +
-      ". En punkt betyder ingen tydlig f\u00f6r\u00e4ndring: mindre \u00e4n " +
-      kind.floorLabel + ".";
+    node.textContent = "Varje partis detaljer visar f\u00f6r\u00e4ndringen i procentenheter och mandat j\u00e4mf\u00f6rt med " +
+      priorLabel(prior, change) + ". Ingen tydlig f\u00f6r\u00e4ndring betyder mindre \u00e4n " +
+      VOTE_CHANGE.floorLabel + " respektive " + SEAT_CHANGE.floorLabel + ".";
     node.hidden = false;
   }
 
@@ -6434,28 +6633,6 @@
       word: direction === "up" ? "upp" : direction === "down" ? "ner" : "ingen tydlig f\u00f6r\u00e4ndring",
       sign: parsed > 0 ? "+" : ""
     };
-  }
-
-  // The chip beside a median, in the vote rows and the seat rows alike.  It
-  // answers "which way, and roughly how far" inside the median column, which
-  // both row kinds and both axes size from the same --ev-cols: a wider or
-  // extra column would move all four, so the chip shares the existing cell.
-  //
-  // The digits match the level it sits beside.  Below the noise floor there is
-  // no number at all -- a rounded "+0,0" or "0" would look like a measurement
-  // the publication does not claim, and the glyph alone carries "no clear
-  // change".  No unit is printed either: the row has no space for
-  // "procentenheter", the page does not abbreviate it, and a bare "-0,7" under
-  // "27,7 %" would read as percent rather than percentage points.  Each
-  // section's caption names the unit once, and the row's own label speaks it.
-  function inlineDelta(value, noiseFloor, digits) {
-    var shape = deltaShape(value, noiseFloor);
-    if (!shape) return "";
-    return "<span class=\"ed-delta ed-delta--" + shape.direction + "\" aria-hidden=\"true\">" +
-      "<span class=\"ed-delta__glyph\">" + shape.glyph + "</span>" +
-      (shape.direction === "flat" ? ""
-        : "<span class=\"ed-delta__value\">" + shape.sign + format(shape.value, digits) + "</span>") +
-      "</span>";
   }
 
   // Each row is a single element carrying its own aria-label, so that label --

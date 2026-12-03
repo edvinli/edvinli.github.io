@@ -385,14 +385,13 @@ async function testSchema12(viewport, pointer, expected) {
     eq('no legacy card-list containers in DOM', panel.legacyIds, []);
     eq('the removed Majoritetsscenarier nodes are gone', panel.legacyGroups, []);
 
-    // Vägen till valdagen -> Röstandelar på valdagen -> Mandat på valdagen,
-    // followed by the other forecast panels and disclosures. The final-result
-    // comparison is last, after methodology and technical details. The result
-    // itself is in the other part of the page.
+    // Vägen till valdagen -> Opinionsläget (votes and seats behind one
+    // toggle), followed by the other forecast panels and disclosures. The
+    // final-result comparison is last, after methodology and technical
+    // details. The result itself is in the other part of the page.
     eq('page section order', panel.sectionOrder, [
       'election-timeseries',
       'election-headline',
-      'election-seats',
       'election-blocs',
       'election-alternatives',
       'election-government-builder',
