@@ -993,9 +993,8 @@
     if (zeroNote) {
       if (zeroSeats.length) {
         var named = zeroSeats.map(function (party) { return abbr(party.party); }).join(", ");
-        zeroNote.textContent = "Noll mandat i median betyder inte noll chans att komma in. " +
-          "F\u00f6r " + named + " \u00e4r noll mandat det mest sannolika utfallet, " +
-          "medan chansen att n\u00e5 4\u00a0% st\u00e5r i tabellen ovan.";
+        zeroNote.textContent = "F\u00f6r " + named + " \u00e4r noll mandat mest sannolikt, " +
+          "men chansen att n\u00e5 4\u00a0% st\u00e5r i tabellen.";
         zeroNote.hidden = false;
       } else {
         zeroNote.textContent = "";
@@ -2208,27 +2207,23 @@
         });
         var firstStart = historyDate(cycles[0].start);
         var lateStart = openingResult && firstStart && firstStart.time - openingResult.electionTime > 60 * 86400000;
-        setText("election-timeseries-intro", "Till v\u00e4nster prognoserna inf\u00f6r valen " + yearList +
-          ", till h\u00f6ger inf\u00f6r valet " + liveYear +
-          (resultYears.length > 1 ? ". Romberna p\u00e5 valdagarna visar valresultaten" : "") +
-          ". Historiken \u00e4r rekonstruerad i efterhand med dagens modell" +
-          (lateStart ? "; inf\u00f6r valet " + archivedYears[0] + " b\u00f6rjar den i " +
-            HISTORY_MONTH_NAMES[Number(cycles[0].start.slice(5, 7)) - 1] + " " + cycles[0].start.slice(0, 4) +
-            ", n\u00e4r det f\u00f6rst fanns tillr\u00e4ckligt m\u00e5nga opinionsm\u00e4tningar efter valet " +
-            openingResult.year : "") +
-          ". Den sista punkten \u00e4r den aktuella publicerade prognosen.");
+        setText("election-timeseries-intro", "Prognoser inf\u00f6r valen " + yearList +
+          " och inf\u00f6r valet " + liveYear + ", rekonstruerade i efterhand med dagens modell" +
+          (lateStart ? " (fr\u00e5n " + HISTORY_MONTH_NAMES[Number(cycles[0].start.slice(5, 7)) - 1] + " " +
+            cycles[0].start.slice(0, 4) + ")" : "") + "." +
+          (resultYears.length > 1 ? " Romberna p\u00e5 valdagarna visar valresultaten." : "") +
+          " Sista punkten \u00e4r den aktuella publicerade prognosen.");
       } else {
-        setText("election-timeseries-intro", "Till v\u00e4nster prognoserna inf\u00f6r valet den " + priorDay +
-          ", till h\u00f6ger inf\u00f6r valet " + liveYear +
-          (electionResult && electionResult.electionDate === priorElection.iso ? ". Romberna p\u00e5 valdagen visar valresultatet" : "") +
-          ". Historiken \u00e4r rekonstruerad i efterhand; den sista punkten \u00e4r den aktuella publicerade prognosen.");
+        setText("election-timeseries-intro", "Prognoser inf\u00f6r valet den " + priorDay +
+          " och inf\u00f6r valet " + liveYear + ", rekonstruerade i efterhand med dagens modell." +
+          (electionResult && electionResult.electionDate === priorElection.iso ? " Romberna p\u00e5 valdagen visar valresultatet." : "") +
+          " Sista punkten \u00e4r den aktuella publicerade prognosen.");
       }
       var capStart = historyDateOffset(history.electionDate, -HISTORY_DYNAMICS_CAP);
       setText("election-timeseries-dynamics-note", "Mer \u00e4n " + HISTORY_DYNAMICS_CAP +
-        " dagar f\u00f6re ett val" + (capStart ? " \u2013 inf\u00f6r valet " + liveYear + " f\u00f6re " +
-          (swedishDate(capStart.iso) || capStart.iso) : "") +
-        " \u2013 anv\u00e4nder modellen sin maximalt empiriskt underst\u00f6dda r\u00f6relsedel p\u00e5 " +
-        HISTORY_DYNAMICS_CAP + " dagar, inte en modellering av hela den \u00e5terst\u00e5ende tiden till valet.");
+        " dagar f\u00f6re ett val r\u00e4knar modellen med h\u00f6gst " + HISTORY_DYNAMICS_CAP +
+        " dagars opinionsr\u00f6relse" + (capStart ? " (inf\u00f6r valet " + liveYear + ": f\u00f6re " +
+          (swedishDate(capStart.iso) || capStart.iso) + ")" : "") + ".");
       section.setAttribute("data-history-cycles", cycles.map(function (cycle) { return cycle.electionDate; }).join(" "));
     }
     // The series ends on the day of an election whose result is known: say
@@ -3812,20 +3807,6 @@
     });
   }
 
-  // The model carries at most HISTORY_DYNAMICS_CAP days of opinion movement
-  // (docs/election_cycle_2030.md, "Known limitation"). Further out than that
-  // the intervals are narrower than the real uncertainty, and the section says
-  // so in one line; inside the cap, and after the election, the line is gone.
-  function renderPartiesHorizon(forecast) {
-    var node = byId("election-parties-horizon");
-    if (!node) return;
-    var days = daysBetween(forecast && forecast.as_of, forecast && forecast.election_date);
-    var far = days !== null && days > HISTORY_DYNAMICS_CAP;
-    node.textContent = far ? "Långt kvar till valet: intervallen underskattar osäkerheten." : "";
-    node.hidden = !far;
-    node.setAttribute("data-days-to-election", days === null ? "" : String(days));
-  }
-
   function partiesLegend(id, items) {
     var marks = {
       median: "<span class=\"election-key\"><span class=\"election-key__mark election-key__mark--median\" aria-hidden=\"true\"></span>median</span>",
@@ -3843,7 +3824,6 @@
     reveal("election-headline");
     bindPartyView();
     applyPartyView();
-    renderPartiesHorizon(forecast);
     var host = byId("election-party-cards");
     if (!host) return;
     host.innerHTML = "";
@@ -6562,8 +6542,8 @@
     if (!node) return;
     var change = forecast.change_since_prior || {};
     if (resultBaseline) {
-      node.textContent = "Efter varje median visas f\u00f6r\u00e4ndringen " + kind.unit +
-        " j\u00e4mf\u00f6rt med valresultatet " + resultBaseline.year + ".";
+      node.textContent = "Pilarna visar f\u00f6r\u00e4ndringen " + kind.unit +
+        " mot valresultatet " + resultBaseline.year + ".";
       node.hidden = false;
       return;
     }
@@ -6572,10 +6552,9 @@
       node.hidden = true;
       return;
     }
-    node.textContent = "Efter varje median visas f\u00f6r\u00e4ndringen " + kind.unit +
-      " j\u00e4mf\u00f6rt med " + priorLabel(prior, change) +
-      ". En punkt betyder ingen tydlig f\u00f6r\u00e4ndring: mindre \u00e4n " +
-      kind.floorLabel + ".";
+    node.textContent = "Pilarna visar f\u00f6r\u00e4ndringen " + kind.unit +
+      " mot " + priorLabel(prior, change) +
+      ". En punkt: mindre \u00e4n " + kind.floorLabel + ".";
     node.hidden = false;
   }
 
@@ -7093,14 +7072,13 @@
       var inside90 = rows.filter(function (row) { return row.inside90; });
       var inside50 = rows.filter(function (row) { return row.inside50; });
       var outside = rows.filter(function (row) { return !row.inside90; }).map(function (row) { return abbr(row.party); });
-      summary.textContent = "Valresultatet hamnade inom prognosens 90-procentiga intervall f\u00f6r " + inside90.length +
-        " av " + rows.length + " partier och inom det 50-procentiga f\u00f6r " + inside50.length + "." +
-        (outside.length ? " Utanf\u00f6r 90-procentsintervallet: " + outside.join(", ") + "." : "") +
-        " Med v\u00e4lkalibrerade intervall v\u00e4ntar man sig ungef\u00e4r h\u00e4lften inom 50\u00a0% och nio av tio inom 90\u00a0%.";
+      summary.textContent = "Inom 90\u00a0%-intervallet: " + inside90.length + " av " + rows.length + " partier" +
+        (outside.length ? " (utanf\u00f6r: " + outside.join(", ") + ")" : "") +
+        ". Inom 50\u00a0%: " + inside50.length + ". V\u00e4ntat med bra intervall: ungef\u00e4r nio av tio respektive h\u00e4lften.";
       summary.hidden = false;
     }
-    setText("election-result-delta-source", "Staplarna visar prognosens intervall minus valresultatet, i procentenheter. Mandat: prognosens median minus mandaten i valet." +
-      (result.authority ? " Valresultat: " + result.authority + ", slutligt resultat." : ""));
+    setText("election-result-delta-source", "Staplarna: prognosens intervall minus valresultatet, i procentenheter. Mandat: median minus valets mandat." +
+      (result.authority ? " Valresultat: " + result.authority + "." : ""));
     reveal("election-result-delta");
   }
 
@@ -7613,10 +7591,8 @@
       });
     }
 
-    setText("election-geography-note", "Intervallen speglar bara osäkerheten i riksresultatet. " +
-      "Varje simulerat riksresultat fördelas över valkretsarna efter mönstret från valet " + year +
-      ", så lokala avvikelser från det mönstret ingår inte och den verkliga osäkerheten i en enskild " +
-      "valkrets är större. Valkretsar enligt vallagen; kommungränser från Valmyndigheten via okfse/sweden-geojson.");
+    setText("election-geography-note", "Intervallen visar bara os\u00e4kerheten i riksresultatet; lokala avvikelser fr\u00e5n m\u00f6nstret i valet " +
+      year + " ing\u00e5r inte. Valkretsar enligt vallagen; kommungr\u00e4nser fr\u00e5n Valmyndigheten via okfse/sweden-geojson.");
 
     geographyView = { setParty: setParty };
     if (selectedParty) state.party = parties.indexOf(selectedParty) !== -1 ? selectedParty : state.party;

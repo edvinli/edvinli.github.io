@@ -309,7 +309,7 @@ async function published(generation, title, documented) {
       page.zeroHidden, zeroSeatParties.length === 0);
     if (zeroSeatParties.length) {
       check('and it names the parties it is about',
-        /Noll mandat i median betyder inte noll chans/.test(page.zeroText) &&
+        /noll mandat mest sannolikt, men chansen att nå 4\s%/.test(page.zeroText) &&
         zeroSeatParties.every((party) => page.zeroText.includes(party.party)),
         page.zeroText);
     }
