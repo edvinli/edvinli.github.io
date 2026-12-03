@@ -3776,11 +3776,9 @@
   // "Opinionsläget": the forecast per party, as vote share or as seats.
   //
   // One section with a Röstandel | Mandat toggle instead of two stacked
-  // sections. Each row is deliberately sparse: the median, one 90 % interval,
-  // the 4 % line, and a rhombus at the last election's result where there is
-  // one. The 50 % interval, the exact probabilities and the change in numbers
-  // are one tap away in the row's detail; the change is also spoken in every
-  // row's aria-label.
+  // sections. Each row: the median with its change chip, the 50 and 90 %
+  // intervals and the 4 % line. Exact probabilities are one tap away in the
+  // row's detail.
   // ---------------------------------------------------------------------
   var partyView = "vote";
   var partyViewBound = false;
@@ -3831,37 +3829,14 @@
   function partiesLegend(id, items) {
     var marks = {
       median: "<span class=\"election-key\"><span class=\"election-key__mark election-key__mark--median\" aria-hidden=\"true\"></span>median</span>",
-      p90: "<span class=\"election-key\"><span class=\"election-key__mark election-key__mark--p90\" aria-hidden=\"true\"></span>90 % intervall på valdagen</span>",
+      p50: "<span class=\"election-key\"><span class=\"election-key__mark election-key__mark--p50\" aria-hidden=\"true\"></span>50\u00a0% intervall</span>",
+      p90: "<span class=\"election-key\"><span class=\"election-key__mark election-key__mark--p90\" aria-hidden=\"true\"></span>90\u00a0% intervall</span>",
       threshold: "<span class=\"election-key\"><span class=\"election-key__mark election-key__mark--threshold\" aria-hidden=\"true\"></span>4 %-spärr</span>",
       ifIn: "<span class=\"election-key\"><span class=\"election-key__mark ep-key--if-in\" aria-hidden=\"true\"></span>om partiet når 4 %</span>",
       zero: "<span class=\"election-key\"><span class=\"election-key__mark ep-key--zero\" aria-hidden=\"true\"></span>0 mandat</span>"
     };
-    var html = items.map(function (item) {
-      if (item && item.result) {
-        return "<span class=\"election-key\"><span class=\"election-key__mark ep-key--result\" aria-hidden=\"true\"></span>valet " +
-          escapeHtml(item.result) + "</span>";
-      }
-      return marks[item] || "";
-    }).join("");
+    var html = items.map(function (item) { return marks[item] || ""; }).join("");
     setHtml(id, html);
-  }
-
-  // The last election's result on a row, in the time series' own symbol.
-  function resultMark(value, scale, attribute) {
-    var parsed = num(value);
-    if (parsed === null) return "";
-    return "<span class=\"ep-result\" style=\"left:" + pct(parsed, scale).toFixed(3) + "%\" " +
-      attribute + "=\"" + escapeHtml(String(parsed)) + "\"></span>";
-  }
-
-  // The change a row's detail and aria-label carry, in words and with its
-  // unit. Below the noise floor there is no number: "ingen tydlig förändring".
-  function detailDelta(value, kind) {
-    var shape = deltaShape(value, kind.floor);
-    if (!shape) return null;
-    if (shape.direction === "flat") return "ingen tydlig förändring";
-    return shape.sign + format(shape.value, kind.digits) +
-      (kind === VOTE_CHANGE ? " procentenheter" : " mandat");
   }
 
   function renderVotes(forecast, parties, resultBaseline) {
@@ -3875,14 +3850,11 @@
 
     // Read the published changes only when the payload says it has a
     // baseline.  A publication with no comparison renders the rows exactly as
-    // before, with nothing added to any aria-label or detail.
+    // before, with no chips and nothing added to any aria-label.
     var change = forecast.change_since_prior || {};
     var voteChange = change.status === "AVAILABLE"
       ? (change.vote_share_median_change_pp || {}) : {};
-    var seatChange = change.status === "AVAILABLE"
-      ? (change.seat_median_change || {}) : {};
     var baselineLabel = resultBaseline ? "valresultatet " + resultBaseline.year : null;
-    var changeTerm = resultBaseline ? "Mot valet " + resultBaseline.year : "Sedan jämförelseprognosen";
 
     // The threshold chance is printed only where it decides something: the
     // same rule as the 4 %-spärren panel, so a near-certain ">99 %" never
@@ -3899,8 +3871,6 @@
       if (!party) return;
       var high = num(party.vote_share_p95);
       if (high !== null && high > top) top = high;
-      var past = resultBaseline && resultBaseline.parties[name] ? num(resultBaseline.parties[name].share) : null;
-      if (past !== null && past > top) top = past;
     });
     var scale = Math.max(10, niceMax(top * 1.04, 5));
     var thresholdLeft = pct(4, scale);
@@ -3915,19 +3885,15 @@
       var thresholdLabel = thresholdKnown ? probability(thresholdValue) : "gäller inte";
       var showChance = thresholdKnown && relevant[name] === true;
       if (showChance) anyChance = true;
-      var pastShare = resultBaseline && resultBaseline.parties[name] ? num(resultBaseline.parties[name].share) : null;
-      var pastSeats = resultBaseline && resultBaseline.parties[name] ? num(resultBaseline.parties[name].seats) : null;
       var voteDelta = resultBaseline
-        ? (pastShare !== null ? num(party.vote_share_median) - pastShare : null)
+        ? (resultBaseline.parties[name] && num(resultBaseline.parties[name].share) !== null
+          ? num(party.vote_share_median) - resultBaseline.parties[name].share : null)
         : voteChange[name];
-      var seatDelta = resultBaseline
-        ? (pastSeats !== null && num(party.seats_median) !== null ? num(party.seats_median) - pastSeats : null)
-        : seatChange[name];
-      var voteDeltaText = detailDelta(voteDelta, VOTE_CHANGE);
-      var seatDeltaText = name === "REST" ? null : detailDelta(seatDelta, SEAT_CHANGE);
 
       var p05 = pct(party.vote_share_p05, scale);
       var p95 = pct(party.vote_share_p95, scale);
+      var p25 = pct(party.vote_share_p25, scale);
+      var p75 = pct(party.vote_share_p75, scale);
       var median = pct(party.vote_share_median, scale);
       var detailId = "election-vote-detail-" + name;
 
@@ -3944,13 +3910,14 @@
         "<button type=\"button\" class=\"ev-head\" aria-expanded=\"false\"" +
         " aria-controls=\"" + detailId + "\" aria-label=\"" + escapeHtml(label) + "\">" +
           "<span class=\"ev-abbr\"><span class=\"ev-swatch\" style=\"background:" + color + "\" aria-hidden=\"true\"></span>" + escapeHtml(abbr(name)) + "</span>" +
-          "<span class=\"ev-median\"><span class=\"ev-median__value\">" + format(party.vote_share_median, 1) + "</span><span class=\"ev-unit\">" + NBSP + "%</span></span>" +
+          "<span class=\"ev-median\"><span class=\"ev-median__value\">" + format(party.vote_share_median, 1) + "</span><span class=\"ev-unit\">" + NBSP + "%</span>" +
+            inlineDelta(voteDelta, VOTE_CHANGE.floor, VOTE_CHANGE.digits) + "</span>" +
           "<span class=\"ev-chart\" aria-hidden=\"true\">" +
             "<span class=\"ev-track\">" +
               "<span class=\"ev-threshold\" style=\"left:" + thresholdLeft.toFixed(3) + "%\"></span>" +
-              "<span class=\"ev-band ev-band--90 ep-band\" style=\"left:" + p05.toFixed(3) + "%;width:" + Math.max(0.4, p95 - p05).toFixed(3) + "%;background:" + color + "\"></span>" +
+              "<span class=\"ev-band ev-band--90\" style=\"left:" + p05.toFixed(3) + "%;width:" + Math.max(0.4, p95 - p05).toFixed(3) + "%;background:" + color + "\"></span>" +
+              "<span class=\"ev-band ev-band--50\" style=\"left:" + p25.toFixed(3) + "%;width:" + Math.max(0.4, p75 - p25).toFixed(3) + "%;background:" + color + "\"></span>" +
               "<span class=\"ev-median-mark\" style=\"left:" + median.toFixed(3) + "%\"></span>" +
-              (pastShare !== null ? resultMark(pastShare, scale, "data-result-share") : "") +
             "</span>" +
           "</span>" +
           "<span class=\"ev-threshold-prob\"" + (showChance ? " data-threshold-chance=\"" + escapeHtml(String(thresholdValue)) + "\"" : "") + ">" +
@@ -3966,8 +3933,6 @@
             "<div><dt>90 % prognosintervall</dt><dd>" + percentRange(party.vote_share_p05, party.vote_share_p95, 1) + "</dd></div>" +
             "<div><dt>Sannolikhet att nå 4 %</dt><dd>" + escapeHtml(thresholdKnown ? thresholdLabel : "gäller inte") + "</dd></div>" +
             "<div><dt>Medianmandat</dt><dd>" + format(party.seats_median, 0) + " (" + rangeText(party.seats_p05, party.seats_p95, 0) + ")</dd></div>" +
-            (voteDeltaText ? "<div data-detail-change=\"vote\"><dt>" + changeTerm + ", röstandel</dt><dd>" + escapeHtml(voteDeltaText) + "</dd></div>" : "") +
-            (seatDeltaText ? "<div data-detail-change=\"seats\"><dt>" + changeTerm + ", mandat</dt><dd>" + escapeHtml(seatDeltaText) + "</dd></div>" : "") +
           "</dl>" +
           (name === "REST"
             ? "<p class=\"ev-detail__note\">”Övriga” är en samlad kategori för små partier. Den kan inte nå spärren eller få mandat på egen hand.</p>"
@@ -4003,9 +3968,7 @@
     var colhead = byId("election-vote-colhead");
     if (colhead) colhead.hidden = !anyChance;
     renderAxis("election-vote-axis", scale, scale > 20 ? 10 : 5, "% av rösterna", { value: 4, label: "4 %-spärr" });
-    partiesLegend("election-vote-legend", ["median", "p90"]
-      .concat(resultBaseline ? [{ result: resultBaseline.year }] : [])
-      .concat(["threshold"]));
+    partiesLegend("election-vote-legend", ["median", "p50", "p90", "threshold"]);
   }
 
   function axisTick(left, label, emphasised) {
@@ -4055,7 +4018,7 @@
     if (sum !== total || edges[totalSeats] !== totalSeats) return null;
     var zero = counts[0] / total;
     var inside = total - counts[0];
-    if (inside <= 0) return { zero: zero, p05: null, p50: null, p95: null };
+    if (inside <= 0) return { zero: zero, p05: null, p25: null, p50: null, p75: null, p95: null };
     function quantile(q) {
       var target = q * inside;
       var running = 0;
@@ -4065,7 +4028,10 @@
       }
       return counts.length - 1;
     }
-    return { zero: zero, p05: quantile(0.05), p50: quantile(0.5), p95: quantile(0.95) };
+    return {
+      zero: zero, p05: quantile(0.05), p25: quantile(0.25), p50: quantile(0.5),
+      p75: quantile(0.75), p95: quantile(0.95)
+    };
   }
 
   // Split only where the zero is a real possibility either way: the same 1 %
@@ -4079,8 +4045,9 @@
     var totalSeats = Number.isInteger(seats.total_seats) ? seats.total_seats : 349;
 
     // The seat change is published beside the vote change, on the forecast
-    // rather than the seat contract. It is spoken in the row's label; the
-    // vote row's detail prints it.
+    // rather than the seat contract.  The seat contract's party_order carries
+    // no REST, so unlike the vote rows there is no ineligible aggregate here
+    // to explain away: every row that exists can hold a seat median.
     var change = (forecast && forecast.change_since_prior) || {};
     var seatChange = change.status === "AVAILABLE"
       ? (change.seat_median_change || {}) : {};
@@ -4092,8 +4059,6 @@
       var row = seats.seat_summary[name];
       var high = row ? num(row.p95) : null;
       if (high !== null && high > top) top = high;
-      var past = resultBaseline && resultBaseline.parties[name] ? num(resultBaseline.parties[name].seats) : null;
-      if (past !== null && past > top) top = past;
     });
     var scale = niceMax(Math.max(25, top * 1.04), 25);
     var anySplit = false;
@@ -4108,30 +4073,42 @@
         var split = seatSplit(seats.seat_distributions && seats.seat_distributions[name], totalSeats);
         var splitShown = seatSplitShown(split);
         if (splitShown) anySplit = true;
-        var pastSeats = resultBaseline && resultBaseline.parties[name] ? num(resultBaseline.parties[name].seats) : null;
         var seatDelta = resultBaseline && resultBaseline.parties[name]
           ? summary.median - resultBaseline.parties[name].seats : seatChange[name];
-        var low = splitShown ? split.p05 : summary.p05;
-        var high = splitShown ? split.p95 : summary.p95;
-        var mid = splitShown ? split.p50 : summary.median;
-        var band = "<span class=\"ep-band es-band" + (splitShown ? " ep-band--if-in" : "") + "\" style=\"left:" +
-          pct(low, scale).toFixed(3) + "%;width:" + Math.max(0.4, pct(high, scale) - pct(low, scale)).toFixed(3) +
-          "%;color:" + color + "\" data-low=\"" + low + "\" data-high=\"" + high + "\"></span>";
+        // The 50 % interval comes from the published distribution's own
+        // quantiles (seat_summary carries only the median and p05/p95); a
+        // split row uses the interval among the draws where the party gets in.
+        var quantiles = (seats.seat_distributions && seats.seat_distributions[name] &&
+          seats.seat_distributions[name].quantiles) || {};
+        var low = splitShown ? split.p05 : num(summary.p05);
+        var high = splitShown ? split.p95 : num(summary.p95);
+        var lowMid = splitShown ? split.p25 : num(quantiles.p25);
+        var highMid = splitShown ? split.p75 : num(quantiles.p75);
+        var mid = splitShown ? split.p50 : num(summary.median);
+        var showFifty = lowMid !== null && highMid !== null && low !== null && high !== null &&
+          low <= lowMid && lowMid <= highMid && highMid <= high;
+        var bandClass = "ep-band es-band" + (splitShown ? " ep-band--if-in" : "");
+        var seatBand = function (kind, from, to) {
+          return "<span class=\"" + bandClass + " es-band--" + kind + "\" style=\"left:" +
+            pct(from, scale).toFixed(3) + "%;width:" + Math.max(0.4, pct(to, scale) - pct(from, scale)).toFixed(3) +
+            "%;color:" + color + "\" data-low=\"" + from + "\" data-high=\"" + to + "\"></span>";
+        };
         var row = document.createElement("div");
         row.innerHTML =
           "<span class=\"es-abbr\"><span class=\"ev-swatch\" style=\"background:" + color + "\" aria-hidden=\"true\"></span>" + escapeHtml(abbr(name)) + "</span>" +
-          "<span class=\"es-median\"><span class=\"es-median__value\">" + format(summary.median, 0) + "</span></span>" +
+          "<span class=\"es-median\"><span class=\"es-median__value\">" + format(summary.median, 0) + "</span>" +
+            inlineDelta(seatDelta, SEAT_CHANGE.floor, SEAT_CHANGE.digits) + "</span>" +
           "<span class=\"es-chart\" aria-hidden=\"true\">" +
             "<span class=\"es-track\">" +
               (splitShown ? "<span class=\"ep-zero\" style=\"--ep-zero:" + split.zero.toFixed(4) + "\"></span>" : "") +
-              band +
+              seatBand("90", low, high) +
+              (showFifty ? seatBand("50", lowMid, highMid) : "") +
               "<span class=\"ev-median-mark es-median-mark\" style=\"left:" + pct(mid, scale).toFixed(3) + "%\" data-median=\"" + mid + "\"></span>" +
-              (pastSeats !== null ? resultMark(pastSeats, scale, "data-result-seats") : "") +
             "</span>" +
           "</span>" +
           "<span class=\"es-range-text\">" +
             (splitShown
-              ? "<span class=\"es-range-text__zero\">0" + NBSP + "·" + NBSP + "</span>" + rangeText(split.p05, split.p95, 0)
+              ? "<span class=\"es-range-text__zero\">0" + NBSP + "\u00b7" + NBSP + "</span>" + rangeText(split.p05, split.p95, 0)
               : rangeText(summary.p05, summary.p95, 0)) +
           "</span>";
         row.setAttribute("role", "listitem");
@@ -4154,8 +4131,7 @@
     }
 
     renderAxis("election-seat-axis", scale, scale > 100 ? 25 : (scale > 50 ? 20 : 10), "mandat");
-    partiesLegend("election-seat-legend", ["median", "p90"]
-      .concat(resultBaseline ? [{ result: resultBaseline.year }] : [])
+    partiesLegend("election-seat-legend", ["median", "p50", "p90"]
       .concat(anySplit ? ["zero", "ifIn"] : []));
 
     // The seat view becomes selectable once it is drawn.
@@ -6584,18 +6560,10 @@
   function renderChangeCaption(id, forecast, prior, kind, resultBaseline) {
     var node = byId(id);
     if (!node) return;
-    // One section shows both views now, and every row's detail carries both
-    // changes, so the vote caption speaks for both and the seat caption stays
-    // empty.
-    if (kind === SEAT_CHANGE) {
-      node.textContent = "";
-      node.hidden = true;
-      return;
-    }
     var change = forecast.change_since_prior || {};
     if (resultBaseline) {
-      node.textContent = "Romben visar valresultatet " + resultBaseline.year +
-        ". F\u00f6r\u00e4ndringen i procentenheter och mandat st\u00e5r i varje partis detaljer.";
+      node.textContent = "Efter varje median visas f\u00f6r\u00e4ndringen " + kind.unit +
+        " j\u00e4mf\u00f6rt med valresultatet " + resultBaseline.year + ".";
       node.hidden = false;
       return;
     }
@@ -6604,9 +6572,10 @@
       node.hidden = true;
       return;
     }
-    node.textContent = "Varje partis detaljer visar f\u00f6r\u00e4ndringen i procentenheter och mandat j\u00e4mf\u00f6rt med " +
-      priorLabel(prior, change) + ". Ingen tydlig f\u00f6r\u00e4ndring betyder mindre \u00e4n " +
-      VOTE_CHANGE.floorLabel + " respektive " + SEAT_CHANGE.floorLabel + ".";
+    node.textContent = "Efter varje median visas f\u00f6r\u00e4ndringen " + kind.unit +
+      " j\u00e4mf\u00f6rt med " + priorLabel(prior, change) +
+      ". En punkt betyder ingen tydlig f\u00f6r\u00e4ndring: mindre \u00e4n " +
+      kind.floorLabel + ".";
     node.hidden = false;
   }
 
@@ -6633,6 +6602,28 @@
       word: direction === "up" ? "upp" : direction === "down" ? "ner" : "ingen tydlig f\u00f6r\u00e4ndring",
       sign: parsed > 0 ? "+" : ""
     };
+  }
+
+  // The chip beside a median, in the vote rows and the seat rows alike.  It
+  // answers "which way, and roughly how far" inside the median column, which
+  // both row kinds and both axes size from the same --ev-cols: a wider or
+  // extra column would move all four, so the chip shares the existing cell.
+  //
+  // The digits match the level it sits beside.  Below the noise floor there is
+  // no number at all -- a rounded "+0,0" or "0" would look like a measurement
+  // the publication does not claim, and the glyph alone carries "no clear
+  // change".  No unit is printed either: the row has no space for
+  // "procentenheter", the page does not abbreviate it, and a bare "-0,7" under
+  // "27,7 %" would read as percent rather than percentage points.  Each
+  // section's caption names the unit once, and the row's own label speaks it.
+  function inlineDelta(value, noiseFloor, digits) {
+    var shape = deltaShape(value, noiseFloor);
+    if (!shape) return "";
+    return "<span class=\"ed-delta ed-delta--" + shape.direction + "\" aria-hidden=\"true\">" +
+      "<span class=\"ed-delta__glyph\">" + shape.glyph + "</span>" +
+      (shape.direction === "flat" ? ""
+        : "<span class=\"ed-delta__value\">" + shape.sign + format(shape.value, digits) + "</span>") +
+      "</span>";
   }
 
   // Each row is a single element carrying its own aria-label, so that label --
