@@ -258,7 +258,7 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
        of the page. -->
   <section id="election-geography" class="election-panel election-geography" hidden aria-labelledby="election-geography-title">
     <div class="election-panel__head">
-      <h2 id="election-geography-title">Röstandel per valkrets</h2>
+      <h2 id="election-geography-title">Prognos per valkrets</h2>
       <p class="election-muted" id="election-geography-intro">Riksprognosen fördelad på valkretsarna efter mönstret från förra valet – inga lokala mätningar. Median med 50- och 90-procentigt intervall.</p>
     </div>
     <div class="egeo-controls">

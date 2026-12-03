@@ -272,15 +272,15 @@ async function published(generation, title, documented) {
       /4 ?%/.test(page.intro) && /hela landet/.test(page.intro), page.intro);
     check('the panel explains the discontinuity the threshold creates',
       /noll mandat/.test(page.discontinuity) &&
-      /inte en jämn osäkerhet i mandat/.test(page.discontinuity), page.discontinuity);
+      /ett tjugotal/.test(page.discontinuity), page.discontinuity);
     // The 4 % rule is the main rule, not the only one.
     check('the intro says 4 % is the main rule rather than an absolute one',
       /Huvudregeln/.test(page.intro) && !/krävs minst 4/.test(page.intro), page.intro);
     check('the constituency exception is stated, and scoped',
       new RegExp(`12${NBSP}%`).test(page.exception) &&
-      /enskild valkrets/.test(page.exception) &&
+      /i en valkrets/.test(page.exception) &&
       /fasta mandat/.test(page.exception) &&
-      /Sannolikheten i tabellen gäller huvudregeln/.test(page.exception), page.exception);
+      /Tabellen gäller huvudregeln/.test(page.exception), page.exception);
     // ...but no probability is attached to it. The publication carries the
     // local exception in a field of its own (prob_local_12pct_exception_sub_4pct)
     // and this page does not speak for it, so the note states the two statutory
@@ -482,8 +482,8 @@ async function mobile() {
     check('each number carries its own caption instead',
       page.rows.every((row) => row.captionShown), page.rows.map((row) => row.captionShown));
     check('the explanations survive',
-      /Huvudregeln/.test(page.intro) && /enskild valkrets/.test(page.exception) &&
-      /inte en jämn osäkerhet i mandat/.test(page.discontinuity),
+      /Huvudregeln/.test(page.intro) && /i en valkrets/.test(page.exception) &&
+      /ett tjugotal/.test(page.discontinuity),
       { intro: page.intro, exception: page.exception });
     check('the mobile page has no horizontal overflow', page.overflow <= 0, page.overflow);
     equal('mobile has no console errors', appErrors(browser), []);
