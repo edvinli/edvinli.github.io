@@ -98,13 +98,27 @@ const readAxis = (browser) => browser.evaluate(() => {
     }).sort((a, b) => a.left - b.left);
   const overlaps = labels.slice(1).filter((label, index) => label.left < labels[index].right + 2)
     .map((label, index) => `${labels[index].text}|${label.text}`);
-  return { texts: labels.map((label) => label.text), overlaps };
+  const shares = Array.from(document.querySelectorAll('#election-government-histogram-svg .egh-axis__tick'))
+    .map((node) => Number(node.textContent.replace(/[^\d,]/g, '').replace(',', '.')));
+  const svg = document.getElementById('election-government-histogram-svg');
+  const plotTop = Math.min(...Array.from(svg.querySelectorAll('.egh-grid__line')).map((line) => Number(line.getAttribute('y1'))));
+  const tallest = Math.min(...Array.from(svg.querySelectorAll('.egh-bin .egh-bin__bar')).map((rect) => Number(rect.getAttribute('y')))
+    .filter((y) => Number.isFinite(y)));
+  return { texts: labels.map((label) => label.text), overlaps, shares, plotTop, tallest };
 });
 
 function checkAxis(where, axis) {
   equal(`${where}: no two seat-axis labels overlap`, axis.overlaps, []);
   check(`${where}: 175 is labelled`, axis.texts.includes('175'), axis.texts);
   check(`${where}: the axis has at least three labels`, axis.texts.length >= 3, axis.texts);
+  // The share axis: 0, then equal round steps, and no bar above the top tick.
+  const steps = axis.shares.slice(1).map((share, index) => Math.round((share - axis.shares[index]) * 1000) / 1000);
+  check(`${where}: the share axis starts at 0 % and rises in equal steps`,
+    axis.shares[0] === 0 && steps.length >= 2 && steps.every((step) => step === steps[0]), axis.shares);
+  check(`${where}: the share step is a round number`,
+    [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 25, 50].includes(steps[0]), axis.shares);
+  check(`${where}: no bar rises above the top tick`, axis.tallest >= axis.plotTop - 0.5,
+    { tallest: axis.tallest, top: axis.plotTop });
 }
 
 async function focusBuilder(browser) {
