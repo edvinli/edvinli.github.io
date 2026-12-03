@@ -117,8 +117,8 @@ Tests the coalition builder across all published schema generations:
   - Manual dragging still works after a preset has been used.
   - The `Mandatfördelning` view prints the four published summaries for the
     same entry it drew: `median_seats`, `p25–p75`, `p10–p90`, `p05–p95`.
-  - Page section order starts with Vägen till valdagen → Röstandelar på
-    valdagen → Mandat på valdagen; the result comparison follows the
+  - Page section order starts with Vägen till valdagen → Opinionsläget
+    (votes and seats behind one toggle); the result comparison follows the
     methodology and technical disclosures.
 
 ### 2. `builder-blocks.smoke.mjs` — mandate block interaction
@@ -453,62 +453,41 @@ previously vague in a way no layout assertion could catch:
   and separately asserts that the intervening publication's instant appears
   nowhere in the copy.
 
-**The change chip.** The separate `Förändring` table is gone; its numbers are
-read beside the medians they describe, in `Röstandelar på valdagen` and
-`Mandat på valdagen`. The suite pins the four decisions that make that work:
+**Where the changes are read.** The separate `Förändring` table is gone, and
+so are the chips that later sat beside the medians: since `Opinionsläget`
+merged the vote and seat sections behind one toggle, the rows carry only the
+median, one 90 % interval and a rhombus at the last result. The change is
+printed in each vote row's detail (vote share and seats) and spoken in every
+row's `aria-label`. The suite pins:
 
-- **Digits matching the level, and no number below the noise floor.** At one
-  decimal three of this publication's nine vote changes round to a signed
-  zero, and six of eight seat changes are exactly `0`, so a parenthesised
-  `(+0,0)` or `(0)` would read as a measurement rather than as "smaller than
-  this publication can resolve". Below the floor — `0,05` pp, half a seat —
-  the chip is the `·` glyph alone. `deltaShape` is the single source of the
-  floor, the glyph vocabulary and the accessible wording for both row kinds,
-  and `inlineDelta` is the single renderer; the suite asserts there is one of
-  each and that the two callers differ only in floor and precision.
-- **The chip is decorative; the change is spoken in the row's own label.**
-  Both `.ev-head` and `.es-row` carry a full `aria-label`, so nothing inside
-  them is announced — a `visually-hidden` unit in the chip would be silently
-  dropped. The label speaks `ner 0,7 procentenheter` / `ner 2 mandat`
-  `sedan jämförelseprognosen`; the chip prints no unit, because the row has no
-  width for it, the page does not abbreviate `procentenheter`, and a bare
-  `-0,7` under `27,7 %` would read as percent rather than percentage points.
-- **Two arrangements, one for each layout.** `.ev-head`, `.es-row`,
-  `.ev-axis` and `.es-axis` are all sized from one `--ev-cols`, so widening a
-  median column — or adding one — would move the other row kind and pull the
-  axis ticks off the chart track. Wide screens stack the chip inside the
-  existing 4.6rem cell (`display: flex`, below the median's own box); below
-  46em the median gets a flexible column and the chip sits beside it
-  (`inline-flex`), which is where it belongs when vertical space is the
-  scarce thing. The suite measures both from bounding boxes.
-- **The chip costs its row no height.** Stated as "the tallest unmoved row is
-  no taller than the shortest moved one", which is exactly the regression it
-  was written for — `.ed-delta` is `inline-flex`, so an override that loses on
-  source order puts the chip on the median's line, where it wraps inside the
-  narrow column and makes rows that moved taller than rows that did not. The
-  formulation also tolerates a row that is tall for an unrelated reason, such
-  as `Övr.`'s wrapping `gäller inte` threshold label.
+- **Digits matching the level, and no number below the noise floor.** Below
+  the floor — `0,05` pp, half a seat — the detail prints `ingen tydlig
+  förändring`, never a rounded signed zero such as `+0,0` or `0`. Moved values
+  print a signed number with the unit written out (`-0,7 procentenheter`,
+  `-2 mandat`). `deltaShape` is the single source of the floor and the
+  wording; `detailDelta` prints it and `inlineDeltaLabel` speaks it.
+- **The change is spoken in the row's own label.** Both `.ev-head` and
+  `.es-row` carry a full `aria-label` (`ner 0,7 procentenheter` /
+  `ner 2 mandat` `sedan jämförelseprognosen`).
+- **No chip is left.** No row contains `.ed-delta`, and the source has no
+  `inlineDelta` renderer.
 
-Each section's caption names its unit and the baseline once, both resolved
-from the same snapshot lookup, so seventeen chips cannot each imply a
-different "since when" and the two sections cannot disagree about what they
-compare against. The suite asserts they cite the same label, and that the
-change table left nothing behind — no `renderChanges`, `deltaCell`, `.ec-table`
-or `.ec-delta` anywhere in the source, and no `#election-changes` in the
-markup or the hero nav.
+One caption names the baseline once for both views (the seat caption stays
+empty), resolved from the same snapshot lookup. The suite also asserts that
+the change table left nothing behind — no `renderChanges`, `deltaCell`,
+`.ec-table` or `.ec-delta` anywhere in the source, and no `#election-changes`
+in the markup or the hero nav.
 
 `Övr.` is the one asymmetry, and it is the payload's: it has a published vote
-change and no seat median at all. The vote rows show its chip; the seat
-contract's own `party_order` omits `REST`, so there is no seat row to explain
-away. The suite asserts both halves of that.
+change and no seat median at all. Its detail shows the vote change and no seat
+change; the seat contract's own `party_order` omits `REST`, so there is no seat
+row to explain away. The suite asserts both halves of that.
 
 Non-additivity moved into the sentence the seats section already had about
 medians not summing to 349 — *"…och förändringarna inte till 0. Varje
 simulerat valresultat innehåller ändå exakt 349 mandat."* — asserted against a
 publication whose own `seat_median_change` really does not sum to zero. That
-sentence is written by `election-seat-opacity.js`, now addressed by id rather
-than by `.election-panel__head .election-muted`, which took whichever muted
-paragraph came first once each panel head held more than one.
+sentence (`#election-seats-intro`) is static markup; no script rewrites it.
 
 Two generations are pinned, because the fallback is half the contract:
 

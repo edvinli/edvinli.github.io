@@ -910,21 +910,22 @@ function assertStructure(view, history, publication) {
   equal('the timeline heading uses the election-day-first label', view.section?.heading, 'Vägen till valdagen');
   equal('the chart opens on Partier', view.section?.openingView, 'parties');
   const order = view.sectionOrder;
-  // The timeline leads, followed immediately by the two party summaries.
-  // The comparison panel closes the page after the methodology disclosures.
-  equal('the first three content sections lead with the timeline and party summaries',
-    order.slice(0, 3), [
+  // The timeline leads, followed immediately by "Opinionsläget" (votes and
+  // seats in one section). The comparison panel closes the page after the
+  // methodology disclosures.
+  equal('the first two content sections are the timeline and the party summary',
+    order.slice(0, 2), [
       'election-timeseries',
       'election-headline',
-      'election-seats',
     ]);
+  check('the seat view is not a section of its own', !order.includes('election-seats'), order);
   equal('the result comparison is the final content section',
     order.at(-1), 'election-result-delta');
   check('method and technical disclosures precede the result comparison',
     order.indexOf('election-validation') < order.indexOf('election-result-delta') &&
     order.indexOf('election-meta') < order.indexOf('election-result-delta'), order);
-  equal('the main forecast sections follow the party summaries',
-    order.slice(3, 7), [
+  equal('the main forecast sections follow the party summary',
+    order.slice(2, 6), [
       'election-blocs',
       'election-alternatives',
       'election-government-builder',

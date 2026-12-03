@@ -219,25 +219,37 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
          exception in a field of its own, and this page does not speak for it. -->
     <p class="et-note election-muted" id="election-threshold-exception">Undantag: ett parti med minst 12&#160;% av rösterna i en enskild valkrets deltar i fördelningen av den valkretsens fasta mandat, även utan 4&#160;% i hela landet. Sannolikheten i tabellen gäller huvudregeln.</p>
   </section>
-  <section id="election-headline" class="election-panel" hidden>
+  <!-- One section for the forecast per party, Röstandel or Mandat. The seat
+       view keeps the id election-seats (now a container, not a section): the
+       simulator's consumer contract harness renders into #election-seats,
+       #election-seat-bars, #election-headline and #election-party-cards and
+       reads data-seat-allocation-source from #election-seats. -->
+  <section id="election-headline" class="election-panel election-parties" hidden aria-labelledby="election-headline-title">
     <div class="election-panel__head">
-      <h2>Röstandelar på valdagen</h2>
-      <p class="election-muted">Median med 50- och 90-procentigt prognosintervall (inte konfidensintervall). Klicka på ett parti för detaljer.</p>
+      <h2 id="election-headline-title">Opinionsläget</h2>
+      <p class="election-muted">Modellens bästa skattning av partiernas stöd: median och 90-procentigt prognosintervall för valdagen (inte konfidensintervall). Tryck på ett parti för detaljer.</p>
+      <p class="election-muted" id="election-seats-intro">Mandat: 175 av 349 ger majoritet. Medianerna och förändringarna beräknas var för sig och summerar därför inte till 349 respektive 0.</p>
       <p class="election-muted" id="election-vote-change-note" hidden></p>
-    </div>
-    <div class="ev-colhead" aria-hidden="true"><span class="ev-colhead__thr">Chans att nå 4&#160;%</span></div>
-    <div id="election-party-cards" class="election-vote-rows"></div>
-    <div id="election-vote-axis" class="ev-axis"></div>
-    <p class="election-legend-note election-muted"><span class="election-key"><span class="election-key__mark election-key__mark--median" aria-hidden="true"></span>median</span><span class="election-key"><span class="election-key__mark election-key__mark--p50" aria-hidden="true"></span>50 % intervall</span><span class="election-key"><span class="election-key__mark election-key__mark--p90" aria-hidden="true"></span>90 % intervall</span><span class="election-key"><span class="election-key__mark election-key__mark--threshold" aria-hidden="true"></span>4 %-spärr</span></p>
-  </section>
-  <section id="election-seats" class="election-panel" hidden>
-    <div class="election-panel__head">
-      <h2>Mandat på valdagen</h2>
-      <p class="election-muted" id="election-seats-intro">Median och 50/90 % prognosintervall. 175 av 349 mandat ger majoritet. Medianerna och förändringarna beräknas var för sig och summerar därför inte till 349 respektive 0.</p>
       <p class="election-muted" id="election-seat-change-note" hidden></p>
     </div>
-    <div id="election-seat-bars" class="election-seat-bars" role="list"></div>
-    <div id="election-seat-axis" class="es-axis"></div>
+    <div class="election-parties__controls">
+      <div class="election-timeseries__mode election-parties__mode" id="election-parties-mode" role="group" aria-label="Visa som">
+        <button type="button" class="election-timeseries__control" id="election-parties-mode-vote" data-party-view="vote" aria-pressed="true" aria-controls="election-vote-view">Röstandel</button>
+        <button type="button" class="election-timeseries__control" id="election-parties-mode-seats" data-party-view="seats" aria-pressed="false" aria-controls="election-seats" hidden>Mandat</button>
+      </div>
+      <p class="election-parties__horizon" id="election-parties-horizon" hidden></p>
+    </div>
+    <div id="election-vote-view" class="election-parties__view">
+      <div class="ev-colhead" id="election-vote-colhead" aria-hidden="true" hidden><span class="ev-colhead__thr">Chans att nå 4&#160;%</span></div>
+      <div id="election-party-cards" class="election-vote-rows"></div>
+      <div id="election-vote-axis" class="ev-axis"></div>
+      <p class="election-legend-note election-muted" id="election-vote-legend"></p>
+    </div>
+    <div id="election-seats" class="election-parties__view" hidden>
+      <div id="election-seat-bars" class="election-seat-bars" role="list"></div>
+      <div id="election-seat-axis" class="es-axis"></div>
+      <p class="election-legend-note election-muted" id="election-seat-legend"></p>
+    </div>
   </section>
   <!-- Constituency view. Rendered only for a publication that carries a
        geography.json (schema 1.5) which verifies against its manifest and
