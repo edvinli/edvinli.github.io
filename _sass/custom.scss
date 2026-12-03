@@ -1862,11 +1862,7 @@ canvas {
   margin-top: 0.9rem;
 }
 
-/* One interval, so it can carry more colour than the old outer band. */
-.election-parties .ep-band {
-  opacity: 0.5;
-}
-
+/* The seat bands use the vote rows' 50/90 shading. */
 .election-parties .es-band {
   background: currentColor;
   bottom: 0;
@@ -1874,11 +1870,27 @@ canvas {
   top: 0;
 }
 
-/* The seats a party near 4 % gets if it clears the threshold. */
+.election-parties .es-band--90 {
+  opacity: 0.3;
+}
+
+.election-parties .es-band--50 {
+  opacity: 0.95;
+}
+
+/* The seats a party near 4 % gets if it clears the threshold: the same two
+   bands, hatched. */
 .election-parties .ep-band--if-in {
   background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 5px);
   box-shadow: inset 0 0 0 1px currentColor;
-  opacity: 0.8;
+}
+
+.election-parties .ep-band--if-in.es-band--90 {
+  opacity: 0.45;
+}
+
+.election-parties .ep-band--if-in.es-band--50 {
+  opacity: 1;
 }
 
 /* The chance of no seats at all, as the height of a stub at zero. */
@@ -1889,28 +1901,6 @@ canvas {
   left: 0;
   position: absolute;
   width: 5px;
-}
-
-/* The last election's result: the time series' rhombus, hollow so the
-   median mark stays visible through it. */
-.election-parties .ep-result {
-  border: 1.5px solid var(--el-ink);
-  box-sizing: border-box;
-  height: 0.6rem;
-  pointer-events: none;
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%) rotate(45deg);
-  width: 0.6rem;
-}
-
-.election-key__mark.ep-key--result {
-  border: 1.5px solid var(--el-ink);
-  box-sizing: border-box;
-  height: 0.55rem;
-  margin: 0 0.2rem;
-  transform: rotate(45deg);
-  width: 0.55rem;
 }
 
 .election-key__mark.ep-key--if-in {
@@ -1954,7 +1944,6 @@ canvas {
 @media (forced-colors: active) {
   .election-parties .ep-band,
   .election-parties .ep-zero,
-  .election-parties .ep-result,
   .election-parties .ev-median-mark {
     forced-color-adjust: none;
   }

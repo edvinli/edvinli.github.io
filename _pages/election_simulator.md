@@ -227,7 +227,7 @@ excerpt: "Valresultatet 2026 och en öppen prognos för nästa riksdagsval, med 
   <section id="election-headline" class="election-panel election-parties" hidden aria-labelledby="election-headline-title">
     <div class="election-panel__head">
       <h2 id="election-headline-title">Opinionsläget</h2>
-      <p class="election-muted">Modellens bästa skattning av partiernas stöd: median och 90-procentigt prognosintervall för valdagen (inte konfidensintervall). Tryck på ett parti för detaljer.</p>
+      <p class="election-muted">Modellens bästa skattning av partiernas stöd: median med 50- och 90-procentigt prognosintervall för valdagen (inte konfidensintervall). Tryck på ett parti för detaljer.</p>
       <p class="election-muted" id="election-seats-intro">Mandat: 175 av 349 ger majoritet. Medianerna och förändringarna beräknas var för sig och summerar därför inte till 349 respektive 0.</p>
       <p class="election-muted" id="election-vote-change-note" hidden></p>
       <p class="election-muted" id="election-seat-change-note" hidden></p>
