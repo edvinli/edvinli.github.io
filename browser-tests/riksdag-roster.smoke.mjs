@@ -5,8 +5,8 @@
 // that started rounding, re-deriving or transcribing numbers disagrees with
 // the files rather than with a constant written here. It guards:
 //
-//   * the default period: the newest term once it has enough votes, else the
-//     last complete term, with a note giving the current session's n;
+//   * the default period: the newest (current) term, however few votes it has,
+//     with its map; the panels below are checked on the last complete term;
 //   * the agreement matrix, both counting modes, the committee filter, the
 //     "-" for cells under the pipeline's minimum n, and arrow-key navigation;
 //   * the map: one dot per placed member, eight parties, axis ends labelled
@@ -36,7 +36,6 @@ const PAGE = '/riksdagen-roster/';
 const DATA = 'files/riksdag';
 const DESKTOP = { width: 1280, height: 1000 };
 const MOBILE = { width: 360, height: 800 };
-const DEFAULT_SCOPE_MIN_VOTES = 100;
 
 let failures = 0;
 let checks = 0;
@@ -70,7 +69,10 @@ const newest = terms.at(-1);
 const complete = terms.filter((t) => t.term_complete);
 // index.json has no "current session"; the newest one is under way.
 const current = index.sessions.slice().sort((a, b) => a.rm.localeCompare(b.rm)).at(-1);
-const expectedTerm = newest.n_votes_analysis >= DEFAULT_SCOPE_MIN_VOTES ? newest : complete.at(-1);
+// The page opens on the newest term; the detailed checks use the last
+// complete term (or the newest, before any term is complete).
+const expectedTerm = complete.at(-1) || newest;
+const newestSummary = await readJson(SITE, DATA, newest.files.summary.path);
 const termSummary = await readJson(SITE, DATA, expectedTerm.files.summary.path);
 const currentSummary = await readJson(SITE, DATA, current.files.summary.path);
 const SEATING = ['V', 'S', 'MP', 'C', 'L', 'KD', 'M', 'SD'];
@@ -147,28 +149,40 @@ async function main(viewport, name) {
     const head = await browser.evaluate(() => ({
       scope: document.getElementById('rv-scope').value,
       options: Array.from(document.getElementById('rv-scope').options).map((o) => o.value),
-      note: document.getElementById('rv-scope-note').hidden ? null : document.getElementById('rv-scope-note').textContent,
       votes: document.getElementById('rv-fact-votes').textContent.replace(/\s/g, ''),
       panels: Array.from(document.querySelectorAll('.rv-panel')).map((p) => [p.id, !p.hidden]),
       text: document.body.innerText,
       nav: Array.from(document.querySelectorAll('.masthead__menu-item a')).map((a) => a.textContent.trim()),
     }));
-    equal('opens on the expected period', head.scope, `term:${expectedTerm.label}`);
+    equal('opens on the current mandate period', head.scope, `term:${newest.label}`);
     const first = (await resources(browser)).filter((p) => p.includes('/files/riksdag/'));
     equal('the first load is the index and one summary; votes.json waits',
-      first.sort(), [`/${DATA}/${expectedTerm.files.summary.path}`, `/${DATA}/index.json`].sort());
+      first.sort(), [`/${DATA}/${newest.files.summary.path}`, `/${DATA}/index.json`].sort());
     check('every session and term is offered',
       [...index.terms.map((t) => `term:${t.label}`), ...index.sessions.map((s) => `rm:${s.rm}`)].every((k) => head.options.includes(k)),
       head.options);
-    if (expectedTerm !== newest) {
-      check('the note says why, with the current session\'s n',
-        head.note && head.note.includes(current.rm) && head.note.includes(String(current.n_votes_analysis)), head.note);
-    }
-    equal('the hero counts the analysis votes', head.votes, String(termSummary.counts.votes_analysis));
+    equal('the hero counts the analysis votes', head.votes, String(newestSummary.counts.votes_analysis));
     check('all five panels are shown', head.panels.every(([, shown]) => shown), head.panels);
     check('participation appears nowhere on the page until a member is opened', !/deltagande/i.test(head.text));
     check('the page is in the navigation next to Riksdagsval',
       head.nav.indexOf('Riksdagen röstar') === head.nav.indexOf('Riksdagsval') + 1, head.nav);
+    const newestMap = await browser.evaluate(() => ({
+      dots: document.querySelectorAll('#rv-map .rv-map__mp').length,
+      frame: !document.getElementById('rv-map-frame').hidden,
+      note: document.getElementById('rv-map-unavailable').hidden ? null : document.getElementById('rv-map-unavailable').textContent,
+    }));
+    if (newestSummary.map.available) {
+      check(`${newest.label}: the map is shown however few votes`, newestMap.frame && !newestMap.note &&
+        newestMap.dots === newestSummary.members.filter((m) => typeof m.map.x === 'number').length, newestMap);
+    } else {
+      check(`${newest.label}: "för få voteringar än" in place of the map`, !newestMap.frame && /^För få voteringar än\./.test(newestMap.note || ''), newestMap);
+    }
+
+    if (expectedTerm !== newest) {
+      await browser.goto(`http://localhost:${server.port}${PAGE}?period=${expectedTerm.label}`);
+      await waitForPage(browser);
+      equal('a link opens another period', await browser.evaluate(() => document.getElementById('rv-scope').value), `term:${expectedTerm.label}`);
+    }
 
     // Agreement: the default count, the other count, a committee.
     compareMatrix('three-way matrix equals the summary', await readMatrix(browser), expectedMatrix(termSummary, 'three_way'));
@@ -430,7 +444,7 @@ async function main(viewport, name) {
     } else {
       check(`${current.rm}: "för få voteringar än" in place of the map`,
         noMap.frame && noMap.help && noMap.note && noMap.note.startsWith('För få voteringar än.') &&
-        noMap.note.includes(`hittills finns ${currentSummary.map.n_votes.map}`), noMap);
+        noMap.note.includes(`${currentSummary.map.n_votes.map} av minst`), noMap);
     }
     const min = currentSummary.agreement.min_cell_n;
     const pairs = currentSummary.agreement.overall.three_way.n.flatMap((row, i) => row.filter((_, j) => i !== j));
@@ -443,7 +457,7 @@ async function main(viewport, name) {
     if (pairs.every((n) => n < min)) {
       check(`${current.rm}: the matrix says "för få voteringar än", with the largest n and the minimum`,
         empty.shown && empty.greyed && empty.shares === 0 && empty.text.startsWith('För få voteringar än.') &&
-        empty.text.includes(`som mest ${Math.max(...pairs)} gemensamma`) && empty.text.includes(`från ${min}`), empty);
+        empty.text.includes(`som mest ${Math.max(...pairs)} hittills`) && empty.text.includes(`från ${min} gemensamma`), empty);
     } else {
       check(`${current.rm}: the matrix shows shares`, !empty.shown && empty.shares > 0, empty);
     }
@@ -513,7 +527,7 @@ await main(MOBILE, 'mobile');
 await broken('index.json missing', (root) => rm(join(root, DATA, 'index.json')), { panels: [], cells: 0 },
   [/files\/riksdag\/index\.json/]);
 await broken('summary does not validate', async (root) => {
-  const path = join(root, DATA, expectedTerm.files.summary.path);
+  const path = join(root, DATA, newest.files.summary.path);
   const summary = JSON.parse(await readFile(path, 'utf8'));
   summary.role = 'something_else';
   await writeFile(path, JSON.stringify(summary));
