@@ -15,5 +15,8 @@ main:
   - title: "Riksdagen röstar"
     url: /riksdagen-roster/
 
+  - title: "Göteborg röstar"
+    url: /goteborg-roster/
+
   - title: "Göteborgsvarvet"
     url: /gbgvarv/

@@ -40,6 +40,8 @@ export const SUITES = {
   'riksdag-roster.smoke.mjs': { seconds: 10, area: 'riksdag' },
   'riksdag-browse.smoke.mjs': { seconds: 25, area: 'riksdag' },
   'riksdag-chamber.smoke.mjs': { seconds: 25, area: 'riksdag' },
+  // Göteborg röstar: kommunfullmäktige, drawn by the same riksdag-votes.js.
+  'goteborg-roster.smoke.mjs': { seconds: 12, area: 'goteborg' },
 };
 
 const ALL = Object.keys(SUITES);
@@ -100,7 +102,8 @@ const RULES = [
   // result suite re-runs with it. A forecast publication touches none of
   // these, so the simulator's publication gate is unchanged.
   { prefix: 'files/riksdag/', suites: byArea('riksdag') },
-  { prefix: 'assets/js/riksdag-votes.js', suites: [...byArea('riksdag'), 'election-result.smoke.mjs'] },
+  { prefix: 'files/goteborg-kf/', suites: byArea('goteborg') },
+  { prefix: 'assets/js/riksdag-votes.js', suites: [...byArea('riksdag'), ...byArea('goteborg'), 'election-result.smoke.mjs'] },
   // The members and seating files are what the overlay colours. The earlier
   // elections' results are drawn on the joined history chart.
   { prefix: 'files/election-simulator/results/', suites: [
@@ -119,6 +122,7 @@ const RULES = [
   { prefix: '_layouts/', suites: null },
   { prefix: '_pages/election_simulator.md', suites: null },
   { prefix: '_pages/riksdagen_roster.md', suites: ['riksdag-roster.smoke.mjs', 'riksdag-browse.smoke.mjs'] },
+  { prefix: '_pages/goteborg_roster.md', suites: byArea('goteborg') },
 
   // The workflows *are* the browser harness in CI: they build the site, move
   // it between jobs, find Chrome and run the suites. A change here that breaks
@@ -293,7 +297,13 @@ function selfTest() {
     selectSuites(['_pages/riksdagen_roster.md']).suites, ['riksdag-roster.smoke.mjs', 'riksdag-browse.smoke.mjs']);
   eq('riksdag-votes.js selects the riksdag suites and the result chamber',
     selectSuites(['assets/js/riksdag-votes.js']).suites,
-    ['election-result.smoke.mjs', 'riksdag-roster.smoke.mjs', 'riksdag-browse.smoke.mjs', 'riksdag-chamber.smoke.mjs']);
+    ['election-result.smoke.mjs', 'riksdag-roster.smoke.mjs', 'riksdag-browse.smoke.mjs', 'riksdag-chamber.smoke.mjs',
+      'goteborg-roster.smoke.mjs']);
+  // Göteborg röstar.
+  eq('the KF data selects the Göteborg suite',
+    selectSuites(['files/goteborg-kf/2026-27/votes.json']).suites, ['goteborg-roster.smoke.mjs']);
+  eq('the Göteborg page selects its suite',
+    selectSuites(['_pages/goteborg_roster.md']).suites, ['goteborg-roster.smoke.mjs']);
   check('the members and seating files select the chamber overlay',
     selectSuites(['files/election-simulator/results/2026-seating.json']).suites
       .includes('riksdag-chamber.smoke.mjs'));
