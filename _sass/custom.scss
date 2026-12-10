@@ -4938,11 +4938,6 @@ canvas {
   min-width: min(100%, 20rem);
 }
 
-.rv-scope-note {
-  flex: 1 1 18rem;
-  margin: 0;
-}
-
 .rv-swatch {
   border-radius: 2px;
   display: inline-block;
@@ -5527,10 +5522,6 @@ canvas {
 
 .rv-chip:disabled:hover {
   background: transparent;
-}
-
-.rv-subtitle {
-  margin: -0.25rem 0 0.75rem;
 }
 
 .rv-blocs-note {

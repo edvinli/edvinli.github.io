@@ -3,7 +3,7 @@
 // riksdag-roster.smoke.mjs owns the page's panels; this suite owns what was
 // added on top of them, reading every expectation from files/riksdag/:
 //
-//   * the acklamation caveat beside the matrix and in the methods, and the
+//   * the one-line acklamation caveat beside the matrix and in the methods, and the
 //     <noscript> text with its links when JavaScript is off;
 //   * a matrix cell lists the votes behind it: the count of "samma linje"
 //     and "olika linje" equals the summary's agree and n − agree, for both
@@ -63,6 +63,10 @@ const index = await readJson(SITE, DATA, 'index.json');
 const plan = await readJson(SITE, SEATING);
 const terms = index.terms.slice().sort((a, b) => a.label.localeCompare(b.label));
 const term = terms.filter((t) => t.term_complete).at(-1);
+// The page opens on the newest (current) term; this suite works on the last
+// complete one, so every visit names it unless the query says otherwise.
+const newest = terms.at(-1);
+const PERIOD = `period=${term.label}`;
 const summary = await readJson(SITE, DATA, term.files.summary.path);
 const sessionOf = (rm) => index.sessions.find((s) => s.rm === rm);
 const votesOf = {};
@@ -79,7 +83,8 @@ const newestSession = term.sessions.slice().sort().at(-1);
 async function open(viewport, query = '') {
   const server = await serve(SITE, { port: 4000 });
   const browser = await launch(viewport);
-  await browser.goto(`http://localhost:${server.port}${PAGE}${query}`);
+  const q = /[?&]period=/.test(query) ? query : (query ? `${query}&${PERIOD}` : `?${PERIOD}`);
+  await browser.goto(`http://localhost:${server.port}${PAGE}${q}`);
   const ok = await browser.waitFor(() =>
     document.querySelectorAll('#rv-matrix td.rv-matrix__cell').length > 0 && document.getElementById('rv-status').hidden, 20000);
   if (!ok) throw new Error('the page never finished loading');
@@ -131,8 +136,8 @@ async function copy() {
     });
     check('the acklamation caveat is shown in the agreement section, before the matrix',
       caveat.shown && caveat.inSection && caveat.beforeMatrix, caveat);
-    check('it says most decisions are made without a vote, votes only on request, so agreement is understated',
-      /acklamation/.test(caveat.text) && /begär/.test(caveat.text) && /underskattar/.test(caveat.text), caveat.text);
+    check('it says in one line that most decisions are made without a vote',
+      /acklamation/.test(caveat.text) && /utan votering/.test(caveat.text) && caveat.text.length < 100, caveat.text);
     check('the methods repeat it', /acklamation/.test(caveat.methods) && /begär/.test(caveat.methods));
 
     const declutter = await browser.evaluate(() => {
@@ -161,9 +166,9 @@ async function copy() {
         govChip,
       };
     });
-    equal('four sections have concise subtitles and (i) popovers',
+    equal('four sections have (i) popovers and no subtitles',
       { infoCount: declutter.infoCount, subtitles: declutter.subtitles, openBefore: declutter.openBefore },
-      { infoCount: 4, subtitles: 4, openBefore: 0 });
+      { infoCount: 4, subtitles: 0, openBefore: 0 });
     check('the (i) popover opens on click and closes on Escape', declutter.firstOpen && declutter.closedAfterEsc, declutter);
     check('Metod och källor is collapsed by default and opens on click', declutter.methodsClosedInitially && declutter.methodsOpens, declutter);
     check('gov_split is not shown as a UI chip', !declutter.govChip, declutter);
@@ -294,7 +299,7 @@ async function pairs(viewport, name) {
     if (blocs) {
       check('"Blocköverskridande" is offered with the blocs it uses',
         crossShown.shown && !crossShown.disabled && blocs.government_side.every((p) => crossShown.title.includes(p)) &&
-        crossShown.note.includes(blocs.opposition.join(', ')), crossShown);
+        crossShown.title.includes(blocs.opposition.join(', ')) && crossShown.note === '', crossShown);
       // Clicking "Blocköverskridande" from a session with 0 matches (2025/26)
       // switches to "Hela perioden" so all 16 strict cross-bloc votes appear.
       await chip('cross');
@@ -548,7 +553,7 @@ async function links() {
       url: location.search,
     }));
     equal('they are ignored and dropped from the URL', view,
-      { scope: `term:${term.label}`, committee: '', mode: 'three_way', pill: false, chips: 0, sort: 'namn', url: '' });
+      { scope: `term:${newest.label}`, committee: '', mode: 'three_way', pill: false, chips: 0, sort: 'namn', url: '' });
     equal('no console errors', appErrors(second.browser).map((e) => e.text), []);
     equal('no exceptions', second.browser.exceptions.map((e) => e.text || String(e)), []);
   } finally {

@@ -15,12 +15,10 @@ excerpt: "Hur partierna och ledamöterna röstar i riksdagens voteringar: samst�
 <div id="riksdag-app" class="election-app riksdag-app" data-riksdag-base="{{ site.baseurl }}/files/riksdag" data-seating-plan="{{ site.baseurl }}/files/election-simulator/results/2026-seating.json" data-chamber-page="{{ site.baseurl }}/election-simulator/">
   <noscript>
     <div class="notice--warning rv-noscript">
-      <p><strong>Sidan behöver JavaScript.</strong> Riksdagen röstar ritar riksdagens voteringar ur riksdagens öppna data: hur ofta partierna har samma linje i voteringarna, en karta över röstmönstren, röster mot partilinjen per parti och ledamot, och alla voteringar med resultat och partiernas linjer. Allt räknas fram i webbläsaren ur färdiga datafiler.</p>
-      <p>Utan JavaScript kan du läsa datafilerna direkt: <a href="{{ site.baseurl }}/files/riksdag/index.json">index.json</a> listar varje riksmöte och mandatperiod med sina filer (<code>votes.json</code> med varje röst, <code>summary.json</code> med partilinjer, samstämmighet, karta och per ledamot). Hur filerna tas fram står i <a href="https://github.com/edvinli/election-simulator/blob/main/docs/riksdag_votes.md">dokumentationen av datapipelinen</a>.</p>
+      <p><strong>Sidan behöver JavaScript</strong> för att rita riksdagens voteringar. Datafilerna: <a href="{{ site.baseurl }}/files/riksdag/index.json">index.json</a> och <a href="https://github.com/edvinli/election-simulator/blob/main/docs/riksdag_votes.md">dokumentationen</a>.</p>
     </div>
   </noscript>
   <header class="election-hero">
-    <p class="election-hero__kicker">Sverige · Riksdagen · voteringar</p>
     <dl class="election-hero__facts">
       <div class="election-hero__fact">
         <dt>Period</dt>
@@ -36,14 +34,12 @@ excerpt: "Hur partierna och ledamöterna röstar i riksdagens voteringar: samst�
       </div>
     </dl>
     <p class="election-hero__updated" id="rv-updated"></p>
-    <p class="election-hero__lede">Så röstar partierna och ledamöterna i riksdagens voteringar, ur riksdagens öppna data. Sidan beskriver vad som har hänt, inte vad som borde hända.</p>
     <div class="rv-controls" id="rv-controls" hidden>
       <label class="ep-filter rv-scope">
         <span class="ep-filter__label">Period</span>
         <select class="ep-filter__select" id="rv-scope"></select>
       </label>
-      <p class="election-muted rv-scope-note" id="rv-scope-note" hidden></p>
-      <button type="button" class="ep-filters__reset rv-copy" id="rv-copy-link">Kopiera länk till vyn</button>
+      <button type="button" class="ep-filters__reset rv-copy" id="rv-copy-link">Kopiera länk</button>
       <span class="election-muted rv-copy-status" id="rv-copy-status" role="status" aria-live="polite"></span>
     </div>
     <p class="election-status" id="rv-status" role="status" aria-live="polite">Läser in voteringar …</p>
@@ -52,10 +48,9 @@ excerpt: "Hur partierna och ledamöterna röstar i riksdagens voteringar: samst�
   <section class="election-panel rv-panel" id="rv-agreement" aria-labelledby="rv-agreement-title" hidden>
     <div class="election-panel__head">
       <h2 id="rv-agreement-title">Partiernas samstämmighet</h2>
-      <p>Varje ruta visar i hur stor andel av voteringarna två partier hade samma linje. Ett partis linje är det som flest av partiets ledamöter röstade: ja, nej eller avstår. Den som är frånvarande räknas inte. Mörkare ruta betyder oftare samma linje. Klicka på en ruta, eller tryck Enter, för att se voteringarna bakom den.</p>
-      <p><strong>Ja/Nej/Avstår</strong> räknar avstår som ett eget ställningstagande: om ett parti avstår när ett annat röstar ja har de olika linjer. <strong>Bara Ja/Nej</strong> räknar bara voteringar där båda partierna röstade ja eller nej, och tar bort dem där något av partierna avstod. Rutor med färre än 10 voteringar visas som – med antalet (n). Utskottet är det som beredde ärendet.</p>
+      <p>Andel voteringar där två partier hade samma linje: det som flest av partiets ledamöter röstade. Klicka på en ruta för voteringarna.</p>
+      <p><strong>Bara Ja/Nej</strong> utesluter voteringar där något av partierna avstod. Färre än 10 voteringar visas som –.</p>
     </div>
-    <p class="election-muted rv-subtitle">Andel voteringar där två partier hade samma linje. Klicka på en ruta för att lista voteringarna.</p>
     <div class="rv-matrix-controls">
       <div class="ep-filter">
         <span class="ep-filter__label" id="rv-mode-label">Räkna</span>
@@ -69,7 +64,7 @@ excerpt: "Hur partierna och ledamöterna röstar i riksdagens voteringar: samst�
         <select class="ep-filter__select" id="rv-committee"></select>
       </label>
     </div>
-    <p class="rv-callout" id="rv-acklamation"><strong>Voteringar är de omstridda besluten.</strong> De flesta beslut i riksdagen fattas med acklamation, utan votering. Det blir votering bara när en ledamot begär det. Andelarna nedan gäller därför de omstridda frågorna och underskattar hur ofta partierna är överens om besluten i stort.</p>
+    <p class="rv-callout" id="rv-acklamation">Bara omstridda beslut: de flesta fattas med acklamation, utan votering.</p>
     <p class="rv-empty" id="rv-matrix-empty" role="status" hidden></p>
     <div class="rv-table-wrap">
       <table class="rv-matrix" id="rv-matrix"></table>
@@ -80,26 +75,24 @@ excerpt: "Hur partierna och ledamöterna röstar i riksdagens voteringar: samst�
   <section class="election-panel rv-panel" id="rv-map-section" aria-labelledby="rv-map-title" hidden>
     <div class="election-panel__head">
       <h2 id="rv-map-title">Karta över riksdagen</h2>
-      <p>Kartan sammanfattar vilka som brukar rösta lika: ju närmare varandra, desto oftare samma röst. Stora märken är partier, små prickar ledamöter. Axlarna är statistiska sammanfattningar av röstmönstren, inte en vänster–högerskala; vad varje axel fångar står under kartan.</p>
-      <p>De flesta ledamöter ligger nästan på sitt partis märke, eftersom partierna nästan alltid röstar samlat (partidisciplin).</p>
+      <p>Ju närmare, desto oftare samma röst. Stora märken är partier, prickar ledamöter. Axlarna sammanfattar röstmönstren statistiskt; de är ingen vänster–högerskala.</p>
+      <p class="rv-map-orientation" id="rv-map-orientation"></p>
     </div>
-    <p class="election-muted rv-subtitle">Partier (stora märken) och ledamöter (prickar) placerade efter hur ofta de röstar lika.</p>
     <p class="rv-empty rv-map-unavailable" id="rv-map-unavailable" role="status" hidden></p>
     <div class="rv-map-frame" id="rv-map-frame">
       <svg class="rv-map" id="rv-map" role="img" tabindex="0" aria-describedby="rv-map-help" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="ep-tip rv-map-tip" id="rv-map-tip" role="tooltip" hidden></div>
     </div>
     <ul class="rv-map-axes" id="rv-map-axes"></ul>
-    <p class="election-muted" id="rv-map-help">Peka på eller tryck på en prick (eller använd piltangenterna). <span id="rv-map-orientation"></span> <span id="rv-map-unplaced"></span></p>
+    <p class="election-muted" id="rv-map-help"><span class="visually-hidden">Peka på en prick eller använd piltangenterna.</span> <span id="rv-map-unplaced"></span></p>
     <p id="rv-map-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>
   </section>
 
   <section class="election-panel rv-panel" id="rv-against" aria-labelledby="rv-against-title" hidden>
     <div class="election-panel__head">
       <h2 id="rv-against-title">Röster mot partilinjen</h2>
-      <p>En röst mot partilinjen är ett ja, nej eller avstår som skiljer sig från partiets linje i samma votering. Jämförbara röster är de ja, nej och avstår som partiets ledamöter lade när partiet hade en linje. Enstaka fall kan vara feltryckningar: en ledamot trycker på fel knapp, och rösten står kvar i protokollet som avlagd.</p>
+      <p>Ett ja, nej eller avstår som skiljer sig från partiets linje. Jämförbara röster är alla röster när partiet hade en linje. Enstaka kan vara feltryckningar.</p>
     </div>
-    <p class="election-muted rv-subtitle">Röster mot partilinjen av jämförbara röster per parti och ledamot. Öppna en ledamot för att se voteringarna.</p>
     <div class="rv-table-wrap">
       <table class="rv-table" id="rv-against-parties"></table>
     </div>
@@ -123,7 +116,7 @@ excerpt: "Hur partierna och ledamöterna röstar i riksdagens voteringar: samst�
       </label>
       <label class="rv-check">
         <input type="checkbox" id="rv-against-only" checked>
-        <span>Bara ledamöter med röster mot partilinjen</span>
+        <span>Bara de med röster mot partilinjen</span>
       </label>
     </div>
     <p class="ep-filters__count" id="rv-members-count" role="status" aria-live="polite"></p>
@@ -134,10 +127,8 @@ excerpt: "Hur partierna och ledamöterna röstar i riksdagens voteringar: samst�
   <section class="election-panel rv-panel" id="rv-browser" aria-labelledby="rv-browser-title" hidden>
     <div class="election-panel__head">
       <h2 id="rv-browser-title">Voteringar</h2>
-      <p>Alla voteringar i ett riksmöte eller hela perioden, senaste först. Välj en votering för att se resultatet och hur varje parti röstade.</p>
-      <p><em>Jämnaste</em> sorterar på minst skillnad mellan ja och nej; <em>Med avvikande röster</em> visar voteringar där minst en ledamot röstade mot sitt partis linje; <em>Blocköverskridande</em> visar voteringar där båda blocken splittrades över vinnande och förlorande sida (endast ja/nej-linjer).</p>
+      <p>Senaste först. <em>Jämnaste</em>: minst skillnad mellan ja och nej. <em>Med avvikande röster</em>: någon röstade mot partilinjen. <em>Blocköverskridande</em>: båda blocken har partier på både vinnande och förlorande sida.</p>
     </div>
-    <p class="election-muted rv-subtitle">Välj en votering för resultat och partilinjer, eller filtrera på snabbfilter och utskott.</p>
     <div class="rv-browser-controls" role="group" aria-label="Sök bland voteringarna">
       <label class="ep-filter">
         <span class="ep-filter__label">Riksmöte</span>
@@ -145,7 +136,7 @@ excerpt: "Hur partierna och ledamöterna röstar i riksdagens voteringar: samst�
       </label>
       <label class="ep-filter">
         <span class="ep-filter__label">Sök</span>
-        <input type="search" class="ep-filter__select" id="rv-browser-search" autocomplete="off" placeholder="Rubrik, beteckning, utskott eller datum">
+        <input type="search" class="ep-filter__select" id="rv-browser-search" autocomplete="off" placeholder="Rubrik, beteckning eller datum">
       </label>
       <label class="ep-filter">
         <span class="ep-filter__label">Utskott</span>
@@ -185,7 +176,7 @@ excerpt: "Hur partierna och ledamöterna röstar i riksdagens voteringar: samst�
           <li><strong>Avstår är ett ställningstagande.</strong> Partilinjen är det som flest av partiets ledamöter röstade bland ja, nej och avstår. Lika många ger ingen linje.</li>
           <li><strong>Frånvarande</strong> omfattar kvittning, där en ledamot avstår från att rösta efter överenskommelse med en ledamot från andra sidan så att styrkeförhållandet består. Data skiljer inte kvittning från annan frånvaro, därför rangordnas ingen efter närvaro.</li>
           <li><strong>Politiska vildar</strong> (ledamöter utan parti, "-") har ingen partilinje och ingår inte i partiernas jämförelser, men har egna siffror och en plats på kartan.</li>
-          <li><strong>Kartan</strong> är en principalkomponentanalys av partiernas linjer i voteringar där minoriteten är minst 2,5 % och alla partier har en linje. Ledamöter placeras med sina egna avlagda röster (minst 50), aldrig med gissade röster för frånvaro.</li>
+          <li><strong>Kartan</strong> är en principalkomponentanalys av partiernas linjer i voteringar där minoriteten är minst 2,5 % och alla partier har en linje. Ledamöter placeras med sina egna avlagda röster (minst 50, eller hälften av kartans voteringar när de är färre), aldrig med gissade röster för frånvaro. Tidigt i en period bygger kartan på få voteringar och kan ändras mycket.</li>
         </ul>
         <p class="election-muted" id="rv-origin"></p>
         <p class="election-muted" id="rv-code"></p>

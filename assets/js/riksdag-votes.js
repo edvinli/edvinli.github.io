@@ -52,7 +52,6 @@
   var DOCS_URL = "https://github.com/edvinli/election-simulator/blob/main/docs/riksdag_votes.md";
   // The page opens on the newest term once it has this many analysis votes;
   // until then on the last complete term, saying why.
-  var DEFAULT_SCOPE_MIN_VOTES = 100;
 
   // ---------------------------------------------------------------------
   // Small helpers
@@ -531,23 +530,11 @@
       return scopes;
     }
 
-    // The newest term once it holds enough votes; until then the last
-    // complete term. The note says why and gives the current session's n.
+    // The current mandate period, however few votes it has so far.
     function defaultScope() {
       var terms = state.index.terms;
       var current = state.index.sessions.filter(function (s) { return s.rm === state.index.currentSession; })[0];
-      var newest = terms[terms.length - 1] || null;
-      if (newest && newest.nAnalysis >= DEFAULT_SCOPE_MIN_VOTES) return { scope: newest, note: null };
-      var complete = terms.filter(function (t) { return t.complete; });
-      var chosen = complete[complete.length - 1] || newest || current;
-      var note = null;
-      if (chosen !== newest && current) {
-        note = "Riksmötet " + current.rm + " har hittills " +
-          fmtInt(current.nAnalysis) +
-          " voteringar i analysen, för få för att jämföra partierna. Därför visas " +
-          scopeLabel(chosen) + " tills vidare. Välj " + current.rm + " i listan för att se det nya riksmötet.";
-      }
-      return { scope: chosen, note: note };
+      return terms[terms.length - 1] || current;
     }
 
     function start() {
@@ -563,18 +550,13 @@
           picker.appendChild(option);
         });
         var chosen = defaultScope();
-        state.defaultScope = chosen.scope;
+        state.defaultScope = chosen;
         var url = readUrl();
         var asked = scopes.filter(function (scope) {
           return url.period && (scope.kind === "term" ? scope.label === url.period : scope.rm === url.period);
         })[0];
-        var first = asked || chosen.scope;
+        var first = asked || chosen;
         picker.value = first.key;
-        var note = byId("rv-scope-note");
-        if (note) {
-          note.textContent = chosen.note || "";
-          note.hidden = !chosen.note;
-        }
         picker.addEventListener("change", function () {
           var scope = scopes.filter(function (s) { return s.key === picker.value; })[0];
           if (!scope) return;
@@ -891,7 +873,7 @@
         body.appendChild(tr);
       });
       table.appendChild(body);
-      detail.textContent = "Peka på en ruta, eller gå med piltangenterna, för att se antalet voteringar.";
+      detail.textContent = "";
       // When no pair reaches the minimum the whole matrix is "–": say so
       // in words rather than leave a grid of dashes to explain itself.
       var empty = byId("rv-matrix-empty");
@@ -903,8 +885,7 @@
       if (empty) {
         empty.hidden = shown > 0;
         empty.innerHTML = shown > 0 ? "" : "<strong>För få voteringar än.</strong> " +
-          escapeHtml("Partierna har som mest " + fmtInt(most) + " gemensamma voteringar i " + scopeText +
-            ", och en andel visas först från " + minN + ". Rutorna visar därför bara antalet.");
+          escapeHtml("Andelar visas från " + minN + " gemensamma (som mest " + fmtInt(most) + " hittills).");
       }
       table.classList.toggle("is-empty", shown === 0);
 
@@ -998,14 +979,6 @@
     // --- 2. the map ---------------------------------------------------------------
     var mapState = { points: [], current: null };
 
-    function patternText(pattern) {
-      var parts = [];
-      if (pattern.parties_ja && pattern.parties_ja.length) parts.push(pattern.parties_ja.join(", ") + " röstar ja");
-      if (pattern.parties_nej && pattern.parties_nej.length) parts.push(pattern.parties_nej.join(", ") + " nej");
-      if (pattern.parties_avstar && pattern.parties_avstar.length) parts.push(pattern.parties_avstar.join(", ") + " avstår");
-      return parts.join(" – ");
-    }
-
     // An axis is described by its top-loading party-line pattern, never by
     // a named scale. Its two ends are labelled with that pattern's sides:
     // the end the Ja parties score towards, and the opposite one.
@@ -1023,14 +996,12 @@
       // makes the pattern concrete.
       var example = Array.isArray(top.example_votes) && isObject(top.example_votes[0]) ? top.example_votes[0] : null;
       var exampleText = example && typeof example.title === "string"
-        ? " Till exempel ”" + example.title + "”" +
-          (typeof example.beteckning === "string" ? " (" + example.beteckning + (example.punkt ? " punkt " + example.punkt : "") +
-            (example.date ? ", " + swedishDate(example.date) : "") + ")" : "") + "."
+        ? "T.ex. ”" + example.title + "”" +
+          (typeof example.beteckning === "string" ? " (" + example.beteckning + (example.date ? ", " + swedishDate(example.date) : "") + ")" : "")
         : "";
       return {
         head: head,
-        body: "Tyngst väger röstmönstret ”" + patternText(top) + "” (" + fmtInt(top.n_votes) +
-          " voteringar)." + exampleText + " Axelns ändar är märkta med det mönstret.",
+        body: exampleText,
         positive: top.loading >= 0 ? ja : nej,
         negative: top.loading >= 0 ? nej : ja
       };
@@ -1044,18 +1015,15 @@
     function orientationText(summary) {
       var map = summary.map;
       var axes = Array.isArray(map.orientation_axes) ? map.orientation_axes : [];
-      var anchors = summary.rules && Array.isArray(summary.rules.map_axis_anchors) ? summary.rules.map_axis_anchors : [];
       var anchored = axes.length === 2 && axes.every(function (a) { return isObject(a) && a.method === "anchor" && typeof a.anchor === "string"; });
       var reference = typeof map.orientation_reference === "string" && /^term-\d{4}-\d{2}$/.test(map.orientation_reference)
         ? map.orientation_reference.slice(5).replace("-", "–") : null;
       if (anchored) {
-        return "Riktningen är en konvention: axel 1 är vänd så att " + axes[0].anchor + " hamnar på den positiva sidan, axel 2 så att " +
-          axes[1].anchor + " gör det. Riksmötena i perioden vänds likadant, så samma riktning betyder samma sak.";
+        return "Riktningen är en konvention: axel 1 är vänd så att " + axes[0].anchor + " är positivt, axel 2 så att " +
+          axes[1].anchor + " är det.";
       }
       if (reference) {
-        return "Axlarna är vända som i mandatperioden " + reference +
-          (anchors.length === 2 ? " (där " + anchors[0] + " är på axel 1:s och " + anchors[1] + " på axel 2:s positiva sida)" : "") +
-          ", så samma riktning betyder samma sak i riksmötet och i perioden.";
+        return "Axlarna är vända som i mandatperioden " + reference + ".";
       }
       return "";
     }
@@ -1079,10 +1047,8 @@
         axes.innerHTML = "";
         unplacedNote.textContent = "";
         var n = map && map.n_votes && isInt(map.n_votes.map) ? map.n_votes.map : null;
-        note.innerHTML = "<strong>För få voteringar än.</strong> " + escapeHtml("Kartan över " + scopeLabel(state.scope) +
-          " ritas när det finns minst " + ((summary.rules && summary.rules.min_map_votes_for_fit) || 20) +
-          " voteringar där alla partier har en linje och minoriteten är minst 2,5 %" +
-          (n !== null ? "; hittills finns " + fmtInt(n) : "") + ". Välj en tidigare period i listan ovan för att se kartan.");
+        note.innerHTML = "<strong>För få voteringar än.</strong>" +
+          (n !== null ? " " + escapeHtml(fmtInt(n) + " av minst " + ((summary.rules && summary.rules.min_map_votes_for_fit) || 2) + ".") : "");
         note.hidden = false;
         return;
       }
@@ -1192,14 +1158,16 @@
         endLabel("↓ " + axisTwo.negative, px(0) + 6, height - 22, "start", "y-");
       }
       axes.innerHTML =
-        "<li><strong>" + escapeHtml(axisOne.head) + " (vågrät).</strong> " + escapeHtml(axisOne.body) + "</li>" +
-        "<li><strong>" + escapeHtml(axisTwo.head) + " (lodrät).</strong> " + escapeHtml(axisTwo.body) + "</li>" +
-        (shared.length ? "<li>" + escapeHtml(shared.map(function (c) { return c.parties.join(", "); }).join("; ")) +
-          " röstar så lika att de hamnar på samma punkt och ritas bredvid varandra.</li>" : "");
+        "<li><strong>" + escapeHtml(axisOne.head) + "</strong> (vågrät)" + (axisOne.body ? ". " + escapeHtml(axisOne.body) : "") + "</li>" +
+        "<li><strong>" + escapeHtml(axisTwo.head) + "</strong> (lodrät)" + (axisTwo.body ? ". " + escapeHtml(axisTwo.body) : "") + "</li>";
       byId("rv-map-orientation").textContent = orientationText(summary);
-      var minMp = (summary.rules && summary.rules.min_mp_map_votes) || 50;
-      unplacedNote.textContent = members.length + " ledamöter är utplacerade" +
-        (unplaced ? "; " + unplaced + " som har avlagt färre än " + minMp + " röster i kartans voteringar visas inte" : "") + ".";
+      var minMp = isInt(map.min_mp_map_votes) ? map.min_mp_map_votes : (summary.rules && summary.rules.min_mp_map_votes) || 50;
+      var nMap = map.n_votes && isInt(map.n_votes.map) ? map.n_votes.map : null;
+      unplacedNote.textContent = [
+        nMap !== null && nMap < 50 ? "Bygger på " + fmtInt(nMap) + " voteringar och kan ändras mycket." : "",
+        shared.length ? shared.map(function (c) { return c.parties.join(", "); }).join("; ") + " på samma punkt." : "",
+        unplaced ? unplaced + " ledamöter med färre än " + minMp + " röster visas inte." : ""
+      ].filter(Boolean).join(" ");
     }
 
     function memberLines(member, summary) {
@@ -1217,7 +1185,7 @@
       return lines;
     }
 
-    var KVITTNING = "Frånvaro omfattar kvittning, där en ledamot avstår från att rösta efter överenskommelse med en ledamot från andra sidan; det är inget mått på flit.";
+    var KVITTNING = "Frånvaro inkluderar kvittning.";
 
     function showMapPoint(point, announce) {
       var tip = byId("rv-map-tip");
@@ -1444,7 +1412,7 @@
           };
         }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
         detail.innerHTML = head + "<ul class=\"rv-member__votes\">" + rows.map(function (r) { return r.html; }).join("") + "</ul>" +
-          "<p class=\"election-muted\">Enstaka röster mot partilinjen kan vara feltryckningar; de står kvar i protokollet som avlagda.</p>";
+          "<p class=\"election-muted\">Enstaka kan vara feltryckningar.</p>";
         Array.prototype.forEach.call(detail.querySelectorAll("button[data-vote]"), function (button) {
           button.addEventListener("click", function () {
             openVote(button.getAttribute("data-rm"), button.getAttribute("data-vote"));
@@ -1664,10 +1632,8 @@
       dissent.hidden = !flags;
       cross.title = available ? text : (flags ? "Blocköverskridande är inaktiverat: ingen godkänd statsministeromröstning i perioden än." : "");
       var note = byId("rv-blocs-note");
-      note.textContent = available
-        ? "Blocköverskridande (ja/nej-linjer): både regeringssidan och oppositionen har minst ett parti på vinnande och minst ett på förlorande sida. " + text
-        : (flags ? "Blocköverskridande är inaktiverat tills en statsministeromröstning har fastställt blocken i perioden." : "");
-      note.hidden = !flags;
+      note.textContent = available && browserState.chips.cross ? text : "";
+      note.hidden = !note.textContent;
       Array.prototype.forEach.call(app.querySelectorAll("#rv-chips [data-chip]"), function (chip) {
         var pressed = !chip.disabled && Boolean(browserState.chips[chip.getAttribute("data-chip")]);
         chip.setAttribute("aria-pressed", pressed ? "true" : "false");
@@ -1811,9 +1777,9 @@
           "<tbody>" + rows.join("") + "</tbody></table></div>" +
         (againstList.length
           ? "<p class=\"rv-vote-detail__against-head\">Röstade mot partilinjen:</p><ul class=\"rv-vote-detail__against\">" + againstList.join("") + "</ul>" +
-            "<p class=\"election-muted\">Enstaka fall kan vara feltryckningar: en ledamot trycker på fel knapp och rösten står kvar i protokollet.</p>"
+            "<p class=\"election-muted\">Enstaka kan vara feltryckningar.</p>"
           : "<p class=\"election-muted\">Ingen röstade mot sitt partis linje.</p>") +
-        "<p class=\"election-muted\">Partilinjen är det som flest av partiets ledamöter röstade (ja, nej eller avstår). " +
+        "<p class=\"election-muted\">" +
           (documentLink(data, vote) ? "<a class=\"rv-doc-link\" href=\"" + escapeHtml(documentLink(data, vote)) + "\">" +
             (vote.committee ? "Betänkandet " + escapeHtml(vote.beteckning) : "Dokumentet") + " hos riksdagen</a>. " : "") +
           "Voteringsdata: <a href=\"https://data.riksdagen.se/votering/" + encodeURIComponent(vote.id) + "/json\">data.riksdagen.se</a>.</p>" +
