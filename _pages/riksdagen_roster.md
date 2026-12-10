@@ -79,6 +79,14 @@ excerpt: "Hur partierna och ledamöterna röstar i riksdagens voteringar: samst�
       <p class="rv-map-orientation" id="rv-map-orientation"></p>
     </div>
     <p class="rv-empty rv-map-unavailable" id="rv-map-unavailable" role="status" hidden></p>
+    <div class="rv-matrix-controls rv-map-controls" id="rv-map-controls">
+      <label class="ep-filter">
+        <span class="ep-filter__label">Ledamot</span>
+        <input type="search" class="ep-filter__select" id="rv-map-search" list="rv-map-names" autocomplete="off" placeholder="Namn">
+      </label>
+      <datalist id="rv-map-names"></datalist>
+      <p class="ep-filters__count rv-map-count" id="rv-map-count" role="status" aria-live="polite" hidden></p>
+    </div>
     <div class="rv-map-frame" id="rv-map-frame">
       <svg class="rv-map" id="rv-map" role="img" tabindex="0" aria-describedby="rv-map-help" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="ep-tip rv-map-tip" id="rv-map-tip" role="tooltip" hidden></div>

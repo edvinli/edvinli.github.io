@@ -609,7 +609,7 @@
     // The page's state lives in the query string, so a view can be linked:
     // period, utskott, rakna, par + linje, filter, sok, riksmote,
     // votering_utskott, votering, ledamot, sortera, parti, alla_ledamoter,
-    // ledamot_sok. Anything that does not name something on the page is
+    // ledamot_sok, karta (the map's member search). Anything that does not name something on the page is
     // ignored.
     var CHIP_PARAMS = { jamnast: "close", block: "cross", avvikande: "dissent" };
     var VOTE_ID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
@@ -626,7 +626,7 @@
         period: get("period"), utskott: get("utskott"), rakna: get("rakna"), par: get("par"), linje: get("linje"),
         filter: get("filter"), sok: get("sok"), riksmote: get("riksmote"), voteringUtskott: get("votering_utskott"),
         votering: get("votering"), ledamot: get("ledamot"), sortera: get("sortera"), parti: get("parti"),
-        alla: get("alla_ledamoter"), ledamotSok: get("ledamot_sok")
+        alla: get("alla_ledamoter"), ledamotSok: get("ledamot_sok"), karta: get("karta")
       };
     }
 
@@ -653,6 +653,7 @@
       if (againstState.party) add("parti", againstState.party);
       if (!againstState.onlyAgainst) add("alla_ledamoter", "1");
       if (againstState.query.trim()) add("ledamot_sok", againstState.query.trim());
+      if (mapFilter.query.trim()) add("karta", mapFilter.query.trim());
       var next = window.location.pathname + (params.length ? "?" + params.join("&") : "") + window.location.hash;
       try { window.history.replaceState(window.history.state, "", next); } catch (error) { /* a sandboxed frame */ }
     }
@@ -668,6 +669,12 @@
       });
       byId("rv-committee").value = state.committee;
       renderMatrix();
+      // The map's member search.
+      if (url.karta) {
+        mapFilter.query = url.karta;
+        byId("rv-map-search").value = url.karta;
+        applyMapFilter(false);
+      }
       // Members.
       if (url.sortera && AGAINST_SORTS.indexOf(url.sortera) >= 0) againstState.sort = url.sortera;
       if (url.parti && summary.members.some(function (m) { return m.party === url.parti; })) againstState.party = url.parti;
@@ -977,7 +984,72 @@
     }
 
     // --- 2. the map ---------------------------------------------------------------
-    var mapState = { points: [], current: null };
+    var mapState = { points: [], current: null, picked: null };
+    // The member search above the map: one match pins that member's card,
+    // several are highlighted and the rest dimmed.
+    var mapFilter = { query: "" };
+
+    function nameKey(text) {
+      return String(text || "").toLocaleLowerCase("sv").replace(/\s+/g, " ").trim();
+    }
+
+    function placed(member) {
+      return Boolean(member.map) && typeof member.map.x === "number" && typeof member.map.y === "number";
+    }
+
+    function renderMapNames() {
+      var list = byId("rv-map-names");
+      list.innerHTML = "";
+      state.summary.members.filter(placed).map(function (m) { return m.name; })
+        .sort(function (a, b) { return a.localeCompare(b, "sv"); })
+        .forEach(function (name) { list.appendChild(new Option(name)); });
+    }
+
+    function applyMapFilter(announce) {
+      var svg = byId("rv-map");
+      var count = byId("rv-map-count");
+      var needle = nameKey(mapFilter.query);
+      mapState.picked = null;
+      // Matches are lifted above the party marks, which would hide members
+      // who sit on their party's point.
+      var home = svg.querySelector(".rv-map__members");
+      var top = svg.querySelector(".rv-map__picked");
+      if (home && !top) {
+        top = document.createElementNS(svg.namespaceURI, "g");
+        top.setAttribute("class", "rv-map__picked");
+        top.setAttribute("aria-hidden", "true");
+        svg.appendChild(top);
+      }
+      mapState.points.forEach(function (point) {
+        point.node.classList.remove("is-match");
+        point.node.setAttribute("r", 2.6);
+        if (home && point.node.parentNode === top) home.appendChild(point.node);
+      });
+      svg.classList.toggle("is-filtered", Boolean(needle));
+      count.textContent = "";
+      count.hidden = true;
+      if (!needle) { showMapPoint(null); return; }
+      var exact = mapState.points.filter(function (p) { return nameKey(p.member.name) === needle; });
+      var matches = exact.length ? exact : mapState.points.filter(function (p) { return nameKey(p.member.name).indexOf(needle) >= 0; });
+      matches.forEach(function (point) {
+        point.node.classList.add("is-match");
+        point.node.setAttribute("r", 4.2);
+        (top || point.node.parentNode).appendChild(point.node);
+      });
+      if (matches.length === 1) {
+        mapState.picked = matches[0];
+        showMapPoint(matches[0], announce !== false);
+        return;
+      }
+      showMapPoint(null);
+      if (matches.length) {
+        count.textContent = fmtInt(matches.length) + " ledamöter";
+      } else {
+        var missing = state.summary.members.filter(function (m) { return !placed(m) && nameKey(m.name).indexOf(needle) >= 0; })[0];
+        count.textContent = missing ? missing.name + " har för få röster för kartan." : "Ingen ledamot på kartan heter så.";
+      }
+      count.hidden = false;
+    }
 
     // An axis is described by its top-loading party-line pattern, never by
     // a named scale. Its two ends are labelled with that pattern's sides:
@@ -1039,10 +1111,14 @@
       var tip = byId("rv-map-tip");
       tip.hidden = true;
       mapState.current = null;
+      mapState.picked = null;
       var coords = map && map.party_coordinates;
       var help = byId("rv-map-help");
       if (!map || map.available !== true || !isObject(coords)) {
         frame.hidden = true;
+        byId("rv-map-controls").hidden = true;
+        byId("rv-map-count").hidden = true;
+        mapState.points = [];
         if (help) help.hidden = true;
         axes.innerHTML = "";
         unplacedNote.textContent = "";
@@ -1054,6 +1130,7 @@
       }
       note.hidden = true;
       frame.hidden = false;
+      byId("rv-map-controls").hidden = false;
       if (help) help.hidden = false;
       var parties = orderParties(Object.keys(coords).filter(function (p) {
         return Array.isArray(coords[p]) && typeof coords[p][0] === "number" && typeof coords[p][1] === "number";
@@ -1168,6 +1245,8 @@
         shared.length ? shared.map(function (c) { return c.parties.join(", "); }).join("; ") + " på samma punkt." : "",
         unplaced ? unplaced + " ledamöter med färre än " + minMp + " röster visas inte." : ""
       ].filter(Boolean).join(" ");
+      renderMapNames();
+      applyMapFilter(false);
     }
 
     function memberLines(member, summary) {
@@ -1191,6 +1270,8 @@
       var tip = byId("rv-map-tip");
       var frame = byId("rv-map-frame");
       if (mapState.current) mapState.current.node.classList.remove("is-current");
+      // Moving away from a pinned member brings their card back.
+      if (!point && mapState.picked) point = mapState.picked;
       mapState.current = point;
       if (!point) { tip.hidden = true; return; }
       point.node.classList.add("is-current");
@@ -1263,6 +1344,12 @@
       });
       document.addEventListener("click", function (event) {
         if (mapState.current && !svg.contains(event.target)) showMapPoint(null);
+      });
+      var search = byId("rv-map-search");
+      search.addEventListener("input", function () {
+        mapFilter.query = search.value;
+        applyMapFilter(true);
+        writeUrl();
       });
     }
 
