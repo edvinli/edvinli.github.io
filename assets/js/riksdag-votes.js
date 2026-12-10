@@ -12,8 +12,14 @@
 // (the pipeline's rule 2, plurality of Ja/Nej/Avstår), because votes.json is
 // what the vote browser and the chamber overlay hold.
 //
+// The same files, in the same schema, are written for Göteborgs
+// kommunfullmäktige by the election-simulator repository's kf_votes pipeline
+// (docs/kf_votes.md) under files/goteborg-kf/; the page /goteborg-roster/
+// sets data-body="kf" and BODIES.kf supplies the seat count, the words and
+// the links that differ. No other behaviour depends on the body.
+//
 // Two consumers:
-//   * the page /riksdagen-roster/ (#riksdag-app), and
+//   * the pages /riksdagen-roster/ and /goteborg-roster/ (#riksdag-app), and
 //   * the "Som i kammaren" view on /election-simulator/, through
 //     RiksdagVotes.attachChamberOverlay, called by election-simulator.js.
 // Both fail closed: a file that does not validate is not drawn.
@@ -21,17 +27,18 @@
   "use strict";
 
   var CHAMBER = 349;
-  // The chamber's left-to-right seating order, as on the election page.
-  var SEATING_ORDER = ["V", "S", "MP", "C", "L", "KD", "M", "SD"];
+  // The chamber's left-to-right seating order, as on the election page;
+  // Demokraterna (D), in Göteborgs kommunfullmäktige only, next to M.
+  var SEATING_ORDER = ["V", "S", "MP", "C", "L", "KD", "M", "D", "SD"];
   var INDEPENDENT = "-";
   var PARTY_COLORS = {
     M: "#3657A7", L: "#4A9AD6", C: "#2B8569", KD: "#5B7C9B",
-    S: "#ED1B34", V: "#A81420", MP: "#4C983E", SD: "#A87F00", "-": "#8A8A8A"
+    S: "#ED1B34", V: "#A81420", MP: "#4C983E", SD: "#A87F00", D: "#7B4FA0", "-": "#8A8A8A"
   };
   var PARTY_NAMES = {
     M: "Moderaterna", L: "Liberalerna", C: "Centerpartiet", KD: "Kristdemokraterna",
     S: "Socialdemokraterna", V: "Vänsterpartiet", MP: "Miljöpartiet",
-    SD: "Sverigedemokraterna", "-": "Politisk vilde"
+    SD: "Sverigedemokraterna", D: "Demokraterna", "-": "Politisk vilde"
   };
   // Fallback only: the summary names each committee itself.
   var COMMITTEE_NAMES = {
@@ -50,6 +57,20 @@
   var CHOICE_COLORS = { J: "#2a6cb0", N: "#d4622a", A: "#2c2a25", F: "#d9d4ca" };
   var MONTHS = ["jan", "feb", "mars", "apr", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec"];
   var DOCS_URL = "https://github.com/edvinli/election-simulator/blob/main/docs/riksdag_votes.md";
+  // What differs between the bodies whose votes the page draws.
+  var BODIES = {
+    riksdag: {
+      seats: 349, session: "riksmötet", Session: "Riksmötet", map: "Karta över riksdagen",
+      docs: DOCS_URL, sourceHost: /^https:\/\/data\.riksdagen\.se\//, documentHost: null, riksdagLinks: true
+    },
+    kf: {
+      seats: 81, session: "året", Session: "Året", map: "Karta över kommunfullmäktige",
+      docs: "https://github.com/edvinli/election-simulator/blob/main/docs/kf_votes.md",
+      sourceHost: /^https:\/\/www4\.goteborg\.se\//, documentHost: /^https:\/\/www4\.goteborg\.se\/[^\s"<>]*\.pdf$/i,
+      riksdagLinks: false
+    }
+  };
+  var BODY = BODIES.riksdag;
   // The page opens on the newest term once it has this many analysis votes;
   // until then on the last complete term, saying why.
 
@@ -231,7 +252,7 @@
     for (var v = 0; v < payload.votes.length; v += 1) {
       var vote = payload.votes[v];
       if (!isObject(vote) || typeof vote.id !== "string" || byId[vote.id]) return null;
-      if (typeof vote.ballots !== "string" || !/^[JNAF]{349}$/.test(vote.ballots)) return null;
+      if (typeof vote.ballots !== "string" || vote.ballots.length !== CHAMBER || !/^[JNAF]+$/.test(vote.ballots)) return null;
       if (!isInt(vote.roster) || vote.roster < 0 || vote.roster >= rosters.length) return null;
       if (vote.date !== null && (typeof vote.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(vote.date))) return null;
       if (typeof vote.beteckning !== "string") return null;
@@ -253,6 +274,9 @@
         title: typeof vote.title === "string" && vote.title.trim() ? vote.title.trim() : null,
         punktTitle: typeof vote.punkt_title === "string" && vote.punkt_title.trim() ? vote.punkt_title.trim() : null,
         dokId: typeof vote.dok_id === "string" && vote.dok_id ? vote.dok_id : null,
+        // kf_votes: the protocol the vote is in.
+        documentUrl: BODY.documentHost && typeof vote.document_url === "string" && BODY.documentHost.test(vote.document_url)
+          ? vote.document_url : null,
         ballots: vote.ballots,
         roster: vote.roster,
         counts: tally,
@@ -284,6 +308,7 @@
   }
 
   function documentLink(data, vote) {
+    if (vote.documentUrl) return vote.documentUrl;
     return data.documentUrl && vote.dokId ? data.documentUrl + encodeURIComponent(vote.dokId) : null;
   }
 
@@ -417,6 +442,7 @@
   // pipeline leaves it null when none was found.
   function voteTitle(vote) {
     if (vote.title) return vote.title;
+    if (!BODY.riksdagLinks) return "Omröstning " + vote.beteckning;
     return isPoint(vote) ? vote.beteckning + " punkt " + vote.punkt : "Votering " + vote.beteckning;
   }
 
@@ -427,7 +453,9 @@
   }
 
   // "KU6 punkt 3: Ändring i en huvudbestämmelse i riksdagsordningen".
+  // In kommunfullmäktige: "§ 490: Ja för bifall till kommunstyrelsens förslag. Nej för ...".
   function votePoint(vote) {
+    if (!BODY.riksdagLinks) return vote.beteckning + (vote.punktTitle ? ": " + vote.punktTitle : "");
     if (!isPoint(vote)) return null;
     return vote.beteckning + " punkt " + vote.punkt + (vote.punktTitle ? ": " + vote.punktTitle : "");
   }
@@ -435,8 +463,10 @@
   function voteSubtitle(vote, summary) {
     var parts = [];
     if (vote.committee) parts.push(committeeName(vote.committee, summary));
-    if (vote.avser && vote.avser !== "sakfrågan") parts.push(vote.avser);
-    if (vote.votering && vote.votering !== "huvud") parts.push(vote.votering + "votering");
+    if (vote.avser && vote.avser !== "sakfrågan") parts.push(vote.avser === "procedur" ? "procedurfråga" : vote.avser);
+    if (vote.votering && vote.votering !== "huvud") {
+      parts.push(vote.votering === "motförslag" ? "val av motförslag" : vote.votering + "votering");
+    }
     return parts.join(" · ");
   }
 
@@ -452,6 +482,8 @@
   // The page
   // ---------------------------------------------------------------------
   function initPage(app) {
+    BODY = BODIES[app.getAttribute("data-body")] || BODIES.riksdag;
+    CHAMBER = BODY.seats;
     var base = (app.getAttribute("data-riksdag-base") || "").replace(/\/$/, "");
     var status = byId("rv-status");
     var state = {
@@ -501,11 +533,11 @@
 
     function scopeLabel(scope) {
       if (scope.kind === "term") return "mandatperioden " + scope.label.replace("-", "–");
-      return "riksmötet " + scope.rm;
+      return BODY.session + " " + scope.rm;
     }
 
     function scopeOptionLabel(scope) {
-      var name = scope.kind === "term" ? "Mandatperioden " + scope.label.replace("-", "–") : "Riksmötet " + scope.rm;
+      var name = scope.kind === "term" ? "Mandatperioden " + scope.label.replace("-", "–") : BODY.Session + " " + scope.rm;
       var ongoing = scope.kind === "term" ? scope.complete === false : scope.rm === state.index.currentSession;
       var n = fmtInt(scope.nAnalysis) + " voteringar";
       return name + (ongoing || n ? " (" + [ongoing ? "pågår" : null, n].filter(Boolean).join(", ") + ")" : "");
@@ -1215,7 +1247,7 @@
       var described = parties.map(function (p) {
         return p + " " + coords[p][0].toFixed(2).replace(".", ",") + "/" + coords[p][1].toFixed(2).replace(".", ",");
       }).join("; ");
-      svg.setAttribute("aria-label", "Karta över riksdagen, " + scopeLabel(state.scope) + ". Partiernas lägen (axel 1/axel 2): " +
+      svg.setAttribute("aria-label", BODY.map + ", " + scopeLabel(state.scope) + ". Partiernas lägen (axel 1/axel 2): " +
         described + ". " + members.length + " ledamöter som små punkter; använd piltangenterna för att gå mellan dem.");
       var shared = clusters.filter(function (c) { return c.parties.length > 1; });
       var axisOne = axisText(map, 1);
@@ -1714,7 +1746,8 @@
       var available = Boolean(text) && flags;
       if (!available) browserState.chips.cross = false;
       if (!flags) browserState.chips.dissent = false;
-      cross.hidden = !flags;
+      // Kommunfullmäktige has no prime-minister vote to find the blocs by.
+      cross.hidden = !flags || !BODY.riksdagLinks;
       cross.disabled = !available;
       dissent.hidden = !flags;
       cross.title = available ? text : (flags ? "Blocköverskridande är inaktiverat: ingen godkänd statsministeromröstning i perioden än." : "");
@@ -1767,7 +1800,7 @@
       var shown = votes.slice(0, browserState.limit);
       var filtered = q || browserState.committee || browserState.cell || browserState.chips.cross || browserState.chips.dissent;
       count.textContent = (votes.length === 1 ? "1 votering" : fmtInt(votes.length) + " voteringar") +
-        (state.browserSession === ALL_SESSIONS ? " i " + scopeLabel(state.scope) : " i riksmötet " + state.browserSession) +
+        (state.browserSession === ALL_SESSIONS ? " i " + scopeLabel(state.scope) : " i " + BODY.session + " " + state.browserSession) +
         (filtered ? " matchar" : "") + (browserState.chips.close ? ", jämnaste först" : "") + ".";
       list.innerHTML = "";
       shown.forEach(function (entry) {
@@ -1867,9 +1900,12 @@
             "<p class=\"election-muted\">Enstaka kan vara feltryckningar.</p>"
           : "<p class=\"election-muted\">Ingen röstade mot sitt partis linje.</p>") +
         "<p class=\"election-muted\">" +
-          (documentLink(data, vote) ? "<a class=\"rv-doc-link\" href=\"" + escapeHtml(documentLink(data, vote)) + "\">" +
-            (vote.committee ? "Betänkandet " + escapeHtml(vote.beteckning) : "Dokumentet") + " hos riksdagen</a>. " : "") +
-          "Voteringsdata: <a href=\"https://data.riksdagen.se/votering/" + encodeURIComponent(vote.id) + "/json\">data.riksdagen.se</a>.</p>" +
+          (!BODY.riksdagLinks
+            ? (documentLink(data, vote) ? "<a class=\"rv-doc-link\" href=\"" + escapeHtml(documentLink(data, vote)) + "\">Protokollet</a>, " +
+                escapeHtml(vote.beteckning) + ", bilaga " + escapeHtml(vote.punkt || "") + "." : "") + "</p>"
+            : (documentLink(data, vote) ? "<a class=\"rv-doc-link\" href=\"" + escapeHtml(documentLink(data, vote)) + "\">" +
+                (vote.committee ? "Betänkandet " + escapeHtml(vote.beteckning) : "Dokumentet") + " hos riksdagen</a>. " : "") +
+              "Voteringsdata: <a href=\"https://data.riksdagen.se/votering/" + encodeURIComponent(vote.id) + "/json\">data.riksdagen.se</a>.</p>") +
         chamberLink(data, vote, "rv-vote-detail__chamber");
       panel.hidden = false;
       if (focus) {
@@ -2019,7 +2055,7 @@
       var sources = Array.isArray(prov.sources) ? prov.sources : [];
       list.innerHTML = sources.map(function (source) {
         if (!isObject(source)) return "";
-        var url = typeof source.url === "string" && /^https:\/\/data\.riksdagen\.se\//.test(source.url) ? source.url : null;
+        var url = typeof source.url === "string" && BODY.sourceHost.test(source.url) ? source.url : null;
         return "<li><span class=\"rv-source__file\">" + (url ? "<a href=\"" + escapeHtml(url) + "\">" + escapeHtml(source.file || url) + "</a>" : escapeHtml(source.file || "")) + "</span>" +
           "<span class=\"rv-source__meta\">hämtad " + escapeHtml(swedishInstant(source.retrieved_at_utc)) +
           (isInt(source.bytes) ? " · " + fmtInt(source.bytes) + " byte" : "") + "</span>" +
@@ -2125,7 +2161,7 @@
     bindAgainst();
     bindBrowser();
     var docs = byId("rv-docs");
-    if (docs) docs.href = DOCS_URL;
+    if (docs) docs.href = BODY.docs;
     start();
   }
 

@@ -48,6 +48,7 @@ node browser-tests/demographics.smoke.mjs
 node browser-tests/constituency-map.smoke.mjs
 node browser-tests/riksdag-roster.smoke.mjs
 node browser-tests/riksdag-chamber.smoke.mjs
+node browser-tests/goteborg-roster.smoke.mjs
 ```
 
 Requirements: Node >= 22 (for the built-in `WebSocket`) and a local
@@ -899,6 +900,18 @@ the pipeline's summary lists; "Ingen" and "Partivis" restore the chamber
 exactly. Without `files/riksdag/`, with an invalid `votes.json`, with no
 session for the seating plan, or without `riksdag-votes.js` at all, the hall
 view is exactly as before.
+
+### 18. `goteborg-roster.smoke.mjs` — Göteborg röstar
+
+The same page code (`riksdag-votes.js`, `data-body="kf"`) draws Göteborgs
+kommunfullmäktige from `files/goteborg-kf/`: 81-seat votes in the riksdag
+files' schema. Expectations are read from those files. The suite checks what
+differs from the riksdag page: the newest term opens; periods are called
+"Mandatperioden" and "Året"; nine parties, Demokraterna included, sit in
+seating order; there are no committee filters and no bloc chip; a vote's
+detail shows the paragraph and the approved proposition and links only its
+protocol on www4.goteborg.se; the method links `docs/kf_votes.md`. A missing
+`index.json` draws nothing; no console errors; no overflow at 360 px.
 
 ## Determinism: pin the generation you assert against
 
