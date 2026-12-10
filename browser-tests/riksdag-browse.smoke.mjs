@@ -19,6 +19,9 @@
 //   * the query string: every state change is written, a link restores it,
 //     and parameters that name nothing are dropped;
 //   * "Visa i kammaren" on, and only on, votes of the seating plan's session;
+//   * the map's member search: an exact name pins that member's card, a part
+//     of a name highlights every placed match, an unplaced member is named
+//     as such, and ?karta= restores the search;
 //   * no console errors and no horizontal overflow at 360px.
 //
 // Usage:
@@ -489,6 +492,95 @@ async function rest() {
   }
 }
 
+// --- 5. the map's member search ---------------------------------------------
+
+async function mapSearch(viewport, name) {
+  console.log(`\n[map member search] ${name}`);
+  const key = (t) => String(t).toLocaleLowerCase('sv').replace(/\s+/g, ' ').trim();
+  const placed = summary.members.filter((m) => m.map && typeof m.map.x === 'number');
+  const unplaced = summary.members.filter((m) => !(m.map && typeof m.map.x === 'number'));
+  // A part of a name that several placed members share.
+  const counts = {};
+  placed.forEach((m) => key(m.name).split(' ').forEach((w) => { if (w.length >= 4) counts[w] = (counts[w] || 0) + 1; }));
+  const part = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b))[0];
+  const partMatches = placed.filter((m) => key(m.name).includes(part)).length;
+  const target = placed.slice().sort((a, b) => a.name.localeCompare(b.name, 'sv'))[Math.floor(placed.length / 3)];
+  const type = (browser, text) => browser.evaluate((t) => {
+    const input = document.getElementById('rv-map-search');
+    input.value = t;
+    input.dispatchEvent(new Event('input'));
+  }, text);
+  const read = (browser) => browser.evaluate(() => ({
+    filtered: document.getElementById('rv-map').classList.contains('is-filtered'),
+    matches: Array.from(document.querySelectorAll('#rv-map .rv-map__mp.is-match')).length,
+    tip: document.getElementById('rv-map-tip').hidden ? null : document.getElementById('rv-map-tip').innerText,
+    count: document.getElementById('rv-map-count').hidden ? null : document.getElementById('rv-map-count').textContent,
+    names: document.querySelectorAll('#rv-map-names option').length,
+    controls: !document.getElementById('rv-map-controls').hidden,
+    url: decodeURIComponent(location.search),
+  }));
+  const { server, browser } = await open(viewport);
+  try {
+    let view = await read(browser);
+    check('the search is shown with every placed member to pick from', view.controls && view.names === placed.length, view);
+    check('nothing is filtered at first', !view.filtered && view.matches === 0, view);
+
+    await type(browser, target.name);
+    await settle();
+    view = await read(browser);
+    check('an exact name highlights one member and pins their card',
+      view.filtered && view.matches === 1 && (view.tip || '').startsWith(target.name), view);
+    check('the URL carries the search', view.url.includes(`karta=${target.name}`), view.url);
+    await browser.evaluate(() => document.querySelector('#rv-agreement h2').click());
+    await settle();
+    view = await read(browser);
+    check('the pinned card stays after a click elsewhere', (view.tip || '').startsWith(target.name), view.tip);
+
+    await type(browser, part);
+    await settle();
+    view = await read(browser);
+    check(`"${part}" highlights every placed member whose name contains it`,
+      view.filtered && view.matches === partMatches && view.tip === null &&
+      (view.count || '').replace(/\s/g, '') === `${partMatches}ledamöter`, { view, partMatches });
+
+    if (unplaced.length) {
+      await type(browser, unplaced[0].name);
+      await settle();
+      view = await read(browser);
+      equal('an unplaced member is named as such', view.count, `${unplaced[0].name} har för få röster för kartan.`);
+    }
+    await type(browser, 'zzzz');
+    await settle();
+    view = await read(browser);
+    check('no match says so', view.matches === 0 && /Ingen ledamot/.test(view.count || ''), view);
+
+    await type(browser, '');
+    await settle();
+    view = await read(browser);
+    check('clearing removes the filter and the parameter',
+      !view.filtered && view.matches === 0 && view.count === null && !/karta=/.test(view.url), view);
+    const overflow = await browser.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(`no horizontal overflow (${overflow}px)`, overflow <= 0, overflow);
+    equal('no console errors', appErrors(browser).map((e) => e.text), []);
+    equal('no exceptions', browser.exceptions.map((e) => e.text || String(e)), []);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+
+  const linked = await open(viewport, `?karta=${encodeURIComponent(target.name)}`);
+  try {
+    await settle(400);
+    const view = await read(linked.browser);
+    check('?karta= restores the search and the pinned card',
+      view.matches === 1 && (view.tip || '').startsWith(target.name) &&
+      (await linked.browser.evaluate(() => document.getElementById('rv-map-search').value)) === target.name, view);
+  } finally {
+    await linked.browser.close();
+    await linked.server.close();
+  }
+}
+
 // --- 4. links restore the view -----------------------------------------------
 
 async function links() {
@@ -567,6 +659,8 @@ await pairs(DESKTOP, 'desktop');
 await pairs(MOBILE, 'mobile');
 await rest();
 await links();
+await mapSearch(DESKTOP, 'desktop');
+await mapSearch(MOBILE, 'mobile');
 
 console.log(`\n${failures ? `FAIL (${failures})` : 'PASS'} ${checks} checks`);
 process.exit(failures ? 1 : 0);

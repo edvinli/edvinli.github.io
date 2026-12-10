@@ -4976,6 +4976,15 @@ canvas {
   grid-template-columns: minmax(12rem, 1.4fr) minmax(9rem, 1fr) auto;
 }
 
+.rv-map-controls {
+  grid-template-columns: minmax(12rem, 22rem) auto;
+  margin-bottom: 0;
+}
+
+.rv-map-count {
+  margin: 0;
+}
+
 .rv-browser-controls {
   grid-template-columns: minmax(9rem, 0.8fr) minmax(12rem, 1.6fr) minmax(10rem, 1fr);
 }
@@ -5138,6 +5147,21 @@ canvas {
   opacity: 1;
   stroke: var(--el-ink);
   stroke-width: 2;
+}
+
+.rv-map.is-filtered .rv-map__mp {
+  opacity: 0.12;
+}
+
+.rv-map.is-filtered .rv-map__mp.is-match,
+.rv-map.is-filtered .rv-map__mp.is-current {
+  opacity: 1;
+  stroke: var(--el-ink);
+  stroke-width: 1.2;
+}
+
+.rv-map.is-filtered .rv-map__parties {
+  opacity: 0.45;
 }
 
 .rv-map__cluster {
