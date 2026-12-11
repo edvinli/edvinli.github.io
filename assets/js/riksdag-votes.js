@@ -644,7 +644,6 @@
     // ledamot_sok, karta (the map's member search). Anything that does not name something on the page is
     // ignored.
     var CHIP_PARAMS = { jamnast: "close", block: "cross", avvikande: "dissent" };
-    var VOTE_ID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
     var urlReady = false;
 
     function readUrl() {
@@ -759,7 +758,10 @@
           state.browserSession !== ALL_SESSIONS && !sessionHasCrossBloc(state.browserSession)) {
         state.browserSession = ALL_SESSIONS;
       }
-      var voteRm = url.votering && VOTE_ID.test(url.votering) ? summary.voteRm[url.votering] : null;
+      // A vote id is whatever the loaded summary indexes (a riksdag votering UUID,
+      // a kommunfullmäktige id such as 2024-12-12-b14); anything else is ignored.
+      var voteRm = url.votering && Object.prototype.hasOwnProperty.call(summary.voteRm, url.votering)
+        ? summary.voteRm[url.votering] : null;
       if (voteRm && shownSessions().indexOf(voteRm) < 0) state.browserSession = voteRm;
       var tasks = [];
       if (browse || voteRm) {

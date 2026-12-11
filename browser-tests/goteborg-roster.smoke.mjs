@@ -15,6 +15,8 @@
 //   * a vote's detail shows the approved proposition and links its protocol
 //     on www4.goteborg.se, never data.riksdagen.se;
 //   * the method links docs/kf_votes.md and files/goteborg-kf/;
+//   * "Kopiera länk" with a search and an open vote reopens both (a
+//     municipal vote id such as 2024-12-12-b14, not a riksdag UUID);
 //   * fail-closed on a missing index; no console errors; no horizontal
 //     overflow at 360px.
 //
@@ -179,6 +181,86 @@ async function missingIndex() {
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+}
+
+// "Kopiera länk" copies the address with the search and the open vote, and
+// that address opens the same vote with the same search. The clipboard is
+// stubbed: headless Chrome has no clipboard permission.
+async function copyAndReopen({ name, query, vote, search, expectTitle }) {
+  console.log(`\n[copy link and reopen] ${name}`);
+  let copied = null;
+  {
+    const server = await serve(SITE, { port: 4000 });
+    const browser = await launch(DESKTOP);
+    try {
+      await browser.goto(`http://localhost:${server.port}${PAGE}${query}`);
+      await browser.waitFor(() => document.getElementById('rv-status')?.hidden &&
+        document.querySelectorAll('#rv-matrix td.rv-matrix__cell').length > 0, 20000);
+      await browser.evaluate(() => document.getElementById('rv-browser').scrollIntoView({ block: 'start' }));
+      await browser.waitFor(() => document.querySelectorAll('#rv-votes .rv-vote__button').length > 0, 15000);
+      await browser.evaluate((text) => {
+        const input = document.getElementById('rv-browser-search');
+        input.value = text;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, search);
+      const listed = await browser.waitFor((id) => Boolean(document.querySelector(`#rv-votes .rv-vote__button[data-vote="${id}"]`)), 10000, vote);
+      check('the searched vote is listed', listed, { vote, search });
+      await browser.evaluate((id) => document.querySelector(`#rv-votes .rv-vote__button[data-vote="${id}"]`).click(), vote);
+      await browser.waitFor(() => !document.getElementById('rv-vote-detail').hidden, 10000);
+      await settle(200);
+      await browser.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: (text) => { window.__copied = text; return Promise.resolve(); } },
+        });
+        document.getElementById('rv-copy-link').click();
+      });
+      await browser.waitFor(() => document.getElementById('rv-copy-status').textContent === 'Länken är kopierad.', 5000);
+      copied = await browser.evaluate(() => window.__copied || null);
+      const params = copied ? new URL(copied).searchParams : new URLSearchParams();
+      check('the copied link has the search and the vote', params.get('sok') === search && params.get('votering') === vote, copied);
+    } finally {
+      await browser.close();
+      await server.close();
+    }
+  }
+  if (!copied) return;
+  const server = await serve(SITE, { port: 4000 });
+  const browser = await launch(DESKTOP);
+  try {
+    const url = new URL(copied);
+    await browser.goto(`http://localhost:${server.port}${url.pathname}${url.search}`);
+    const opened = await browser.waitFor(() => !document.getElementById('rv-vote-detail')?.hidden &&
+      Boolean(document.querySelector('#rv-vote-detail .rv-vote-detail__title')), 20000);
+    await settle(300);
+    const view = await browser.evaluate(() => ({
+      title: document.querySelector('#rv-vote-detail:not([hidden]) .rv-vote-detail__title')?.textContent || null,
+      search: document.getElementById('rv-browser-search').value,
+      url: location.search,
+    }));
+    check('the reopened link opens the vote', opened && view.title === expectTitle, { ...view, expectTitle });
+    equal('the reopened link keeps the search', view.search, search);
+    equal('the reopened URL is the copied one', view.url, url.search);
+    equal('no console errors', appErrors(browser).map((e) => e.text), []);
+    equal('no exceptions', browser.exceptions.map((e) => e.text || String(e)), []);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}
+
+// The reported case when the data has it (Dec 12 2024, § 548, enskilda
+// vägar); otherwise a vote of an older session found by part of its title.
+{
+  const REPORTED = '2024-12-12-b14';
+  const sorted = index.sessions.slice().sort((a, b) => a.rm.localeCompare(b.rm));
+  let older = sorted.find((s) => s.rm === '2024/25') || sorted.at(-2) || current;
+  let votes = (await readJson(SITE, DATA, older.files.votes.path)).votes;
+  if (!votes.length) { older = current; votes = currentVotes.votes; }
+  const vote = votes.find((v) => v.id === REPORTED) || votes[0];
+  const search = vote.id === REPORTED ? 'enskilda vägar' : vote.title;
+  await copyAndReopen({ name: `${older.rm}, ${vote.id}`, query: `?period=${encodeURIComponent(older.rm)}`,
+    vote: vote.id, search, expectTitle: vote.title });
 }
 
 await main(DESKTOP, 'desktop');
