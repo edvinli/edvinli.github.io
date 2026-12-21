@@ -36,6 +36,23 @@ const DATA = 'files/goteborg-kf';
 const DESKTOP = { width: 1280, height: 1000 };
 const MOBILE = { width: 360, height: 800 };
 const SEATING = ['V', 'S', 'MP', 'C', 'L', 'KD', 'M', 'D', 'SD'];
+// The vote browser's first page (browserState.limit in riksdag-votes.js).
+const VOTE_PAGE = 30;
+
+// Clicks "Visa fler" until the whole list is shown; returns the listed ids.
+async function listAllVotes(browser) {
+  for (let i = 0; i < 100; i += 1) {
+    const more = await browser.evaluate(() => {
+      const button = document.getElementById('rv-votes-more');
+      if (button.hidden) return false;
+      button.click();
+      return true;
+    });
+    if (!more) break;
+    await settle(50);
+  }
+  return browser.evaluate(() => Array.from(document.querySelectorAll('#rv-votes .rv-vote__button')).map((b) => b.dataset.vote));
+}
 
 let failures = 0;
 let checks = 0;
@@ -118,7 +135,18 @@ async function main(viewport, name) {
       dissent: document.querySelector('#rv-chips [data-chip="dissent"]').hidden,
     }));
     equal('no bloc chip; the dissent chip stays', chips, { cross: true, dissent: false });
-    const listed = await browser.evaluate(() => Array.from(document.querySelectorAll('#rv-votes .rv-vote__button')).map((b) => b.dataset.vote));
+    // The list shows VOTE_PAGE votes and "Visa fler (n till)" for the rest;
+    // page through it before comparing with the session's votes.
+    const total = currentVotes.votes.length;
+    const firstPage = await browser.evaluate(() => {
+      const more = document.getElementById('rv-votes-more');
+      return { shown: document.querySelectorAll('#rv-votes .rv-vote__button').length, moreHidden: more.hidden, more: more.textContent };
+    });
+    equal(`${current.rm}: the first page shows ${Math.min(total, VOTE_PAGE)} votes and "Visa fler" for the rest`, firstPage,
+      total > VOTE_PAGE
+        ? { shown: VOTE_PAGE, moreHidden: false, more: `Visa fler (${total - VOTE_PAGE} till)` }
+        : { shown: total, moreHidden: true, more: firstPage.more });
+    const listed = await listAllVotes(browser);
     equal(`${current.rm}: every vote is listed`, listed.slice().sort(), currentVotes.votes.map((v) => v.id).sort());
 
     const vote = currentVotes.votes.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || 0)[0];

@@ -471,6 +471,17 @@ async function main(viewport, name) {
     await browser.waitFor((rm) => document.getElementById('rv-browser-session').value === rm &&
       document.querySelectorAll('#rv-votes li').length > 0, 10000, current.rm);
     const currentVotes = await readJson(SITE, DATA, current.files.votes.path);
+    // The list shows its first page and "Visa fler" for the rest: page through it.
+    for (let i = 0; i < 100; i += 1) {
+      const more = await browser.evaluate(() => {
+        const button = document.getElementById('rv-votes-more');
+        if (button.hidden) return false;
+        button.click();
+        return true;
+      });
+      if (!more) break;
+      await settle(50);
+    }
     const listedNow = await browser.evaluate(() => Array.from(document.querySelectorAll('#rv-votes button')).map((b) => [
       b.dataset.vote, b.querySelector('.rv-vote__title').firstChild.textContent]));
     equal(`${current.rm}: the browser lists every vote with its title`, listedNow.slice().sort(),
